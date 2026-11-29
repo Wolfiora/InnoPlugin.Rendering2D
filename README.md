@@ -55,7 +55,7 @@ The simplest source workflow is to clone the engine and this repository side by 
 ```text
 GameEngineDev/
 ├── InnoEngine/
-└── InnoEngine.Rendering2D/
+└── InnoPlugin.Rendering2D/
 ```
 
 From this repository, launch the Inno Editor with the repository root as the project directory:
