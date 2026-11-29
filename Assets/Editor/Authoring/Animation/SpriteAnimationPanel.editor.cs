@@ -5,7 +5,7 @@ using InnoEditor.Core;
 using InnoEditor.ImGui;
 using InnoEditor.Interactions;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 /// <summary>
 /// Offers a dockable animation workspace over the same document and History used by the Inspector.
 /// </summary>

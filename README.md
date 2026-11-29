@@ -1,8 +1,8 @@
-# InnoEngine.Rendering2D
+# InnoPlugin.Rendering2D
 
 A source-based 2D rendering plugin for [InnoEngine](https://github.com/FLwolfy/InnoEngine).
 
-`InnoEngine.Rendering2D` adds an orthographic 2D rendering model without coupling 2D concepts to the engine's rendering core. The plugin is authored entirely against InnoEngine's public scripting APIs and can run directly from this repository or be exported as a self-contained `.iplugin` package.
+`InnoPlugin.Rendering2D` adds an orthographic 2D rendering model without coupling 2D concepts to the engine's rendering core. The plugin is authored entirely against InnoEngine's public scripting APIs and can run directly from this repository or be exported as a self-contained `.iplugin` package.
 
 > [!IMPORTANT]
 > InnoEngine and this plugin are works in progress. APIs and serialized formats may change without backward compatibility. Use matching revisions of both repositories.
@@ -109,7 +109,7 @@ For example, keep build outputs on another volume with:
 Every scene that opts into 2D rendering must contain exactly one `Rendering2DSceneSystem`. Add a `Camera2D`, then add `SpriteRenderer2D` or `TilemapRenderer2D` components to scene objects.
 
 ```csharp
-using Inno.Rendering2D;
+using Inno.Plugin.Rendering2D;
 using InnoEngine.Mathematics;
 using InnoEngine.Scene;
 
@@ -138,13 +138,13 @@ World content from other plugins, including Canvas, enters the same camera view 
 To produce an installable package, open this repository in the Inno Editor and choose **File → Export as Plugin...**. The package is written to:
 
 ```text
-Builds/rendering2d.iplugin
+Builds/rendering-2d.iplugin
 ```
 
-`Settings.Project.inno` explicitly owns the stable Project/Plugin ID `rendering2d`; it is not inferred again from the checkout directory name. The equivalent headless export uses the same engine build pipeline:
+`Settings.Project.inno` explicitly owns the stable Project/Plugin ID `rendering-2d`; it is not inferred again from the checkout directory name. The equivalent headless export uses the same engine build pipeline:
 
 ```bash
-dotnet run --project ../InnoEngine/entry/InnoEngine.Build -- plugin --tools-target windows-x64 --project . --output Builds/rendering2d.iplugin --display-name InnoEngine.Rendering2D
+dotnet run --project ../InnoEngine/entry/InnoEngine.Build -- plugin --tools-target windows-x64 --project . --output Builds/rendering-2d.iplugin --display-name InnoPlugin.Rendering2D
 ```
 
 On macOS ARM64, use `--tools-target macos-arm64`.
@@ -155,7 +155,7 @@ Install it in another Inno project by copying the complete package to that proje
 MyGame/
 ├── Assets/
 └── Plugins/
-    └── rendering2d.iplugin
+    └── rendering-2d.iplugin
 ```
 
 Installed plugin mounts are read-only. To modify the plugin, edit this authoring project and export a new package. This plugin authoring project leaves its Player startup scene unassigned; consuming projects author their own scenes and select them in Build Settings.
@@ -196,11 +196,11 @@ manual runs may supply an explicit matching Engine revision.
 
 `Tools/Test-Authoring.ps1` compiles the current plugin through the formal Build entry, regenerates IDE
 references, and tests the resulting runtime and Editor assemblies through public contracts. Supply the
-matching built engine host, an explicit tools target, and an owned output directory:
+matching built engine host and an owned output directory:
 
 ```powershell
 ./Tools/Test-Authoring.ps1 -EngineRoot ../InnoEngine `
-  -BuildAssembly <evaluated-InnoEngine.Build.dll> -ToolsTarget windows-x64 `
+  -BuildAssembly <evaluated-InnoEngine.Build.dll> `
   -Output <owned-output-directory> -DotNet <dotnet-host>
 ```
 

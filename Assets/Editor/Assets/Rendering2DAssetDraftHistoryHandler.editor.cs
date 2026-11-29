@@ -1,7 +1,7 @@
 using System;
 using InnoEditor.Interactions;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Interprets neutral, reload-safe History records for every native Rendering2D asset draft.
@@ -12,6 +12,9 @@ namespace Inno.Rendering2D;
 [EditorHistoryHandler(Rendering2DIds.assetDraftHistory)]
 public sealed class Rendering2DAssetDraftHistoryHandler(Rendering2DAssetDocumentModule documents) : EditorHistoryHandler
 {
+    /// <inheritdoc />
+    protected override void Validate(EditorHistoryChange change) => Rendering2DAssetDocumentModule.ValidateHistory(change);
+
     /// <inheritdoc />
     protected override EditorHistoryAvailability Query(
         EditorHistoryContext context,

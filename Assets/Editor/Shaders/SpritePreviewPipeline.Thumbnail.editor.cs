@@ -3,7 +3,7 @@ using InnoEngine.Assets;
 using InnoEngine.Mathematics;
 using InnoEngine.Rendering;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 public sealed partial class SpritePreviewPipeline
 {

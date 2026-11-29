@@ -1,6 +1,6 @@
 using InnoEngine.Events;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Identifies a named frame entered by an animator without retaining a live scene object.

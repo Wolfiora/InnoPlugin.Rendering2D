@@ -4,6 +4,7 @@ using System.Linq;
 using InnoEditor.Assets;
 using InnoEditor.ImGui;
 using InnoEditor.Inspection;
+using InnoEditor.Inspection.ImGui;
 using InnoEditor.Rendering;
 using InnoEngine.Assets;
 using CellSize = InnoEngine.Mathematics.Vector2;
@@ -11,7 +12,7 @@ using InnoEngine.Mathematics;
 using TilemapCanvasColor = System.Numerics.Vector4;
 using TilemapCanvasPoint = System.Numerics.Vector2;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 internal sealed partial class Rendering2DAssetDocumentProvider
 {
     private sealed class TilemapDraft(Tilemap2DAsset asset) : Draft

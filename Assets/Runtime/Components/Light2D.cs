@@ -6,7 +6,7 @@ using InnoEngine.Scene;
 using InnoEngine.Serialization;
 using InnoEditor.Annotations;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Selects the analytical shape rasterized into the screen-space 2D light buffers.

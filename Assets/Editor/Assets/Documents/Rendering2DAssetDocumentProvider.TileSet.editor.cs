@@ -3,11 +3,12 @@ using System.Linq;
 using InnoEditor.Assets;
 using InnoEditor.ImGui;
 using InnoEditor.Inspection;
+using InnoEditor.Inspection.ImGui;
 using InnoEditor.Rendering;
 using InnoEngine.Assets;
 using InnoEngine.Mathematics;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 internal sealed partial class Rendering2DAssetDocumentProvider
 {
     private sealed class TileSetDraft(TileSet2DAsset asset) : Draft

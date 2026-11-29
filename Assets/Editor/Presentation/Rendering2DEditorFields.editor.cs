@@ -2,7 +2,7 @@ using InnoEditor.Core;
 using System;
 using InnoEditor.ImGui;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 internal static class Rendering2DEditorFields
 {
     internal static void ContinueActions(string nextLabel)

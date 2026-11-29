@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using InnoEngine.Diagnostics;
 using InnoEngine.Rendering;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Builds the bounded sprite and tile batch pass owned entirely by the 2D Plugin.

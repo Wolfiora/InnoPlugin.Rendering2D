@@ -140,7 +140,7 @@ finally {
 }
 
 Invoke-Checked "Rendering2D script compilation and IDE generation" {
-    & $DotNet $compilerAssembly scripts --engine-root $engineRootPath --tools-target windows-x64 `
+    & $DotNet $compilerAssembly scripts --engine-root $engineRootPath `
         --dotnet $DotNet --project $projectRoot --output (Join-Path $projectRoot 'Library/Validation/Scripts') --ide
 }
 
@@ -153,7 +153,7 @@ Invoke-Checked "Rendering2D generated script build" {
 }
 
 Invoke-Checked "Rendering2D authoring contract tests" {
-    & $DotNet test (Join-Path $sourceRoot 'Tests/InnoEngine.Rendering2D.Tests/InnoEngine.Rendering2D.Tests.csproj') `
+    & $DotNet test (Join-Path $sourceRoot 'Tests/Inno.Plugin.Rendering2D.Tests/Inno.Plugin.Rendering2D.Tests.csproj') `
         --configuration Release --disable-build-servers -m:1 -nr:false -p:UseSharedCompilation=false -warnaserror `
         --artifacts-path (Join-Path $projectRoot 'Library/Validation/Tests') `
         --results-directory (Join-Path $logDirectory "Authoring-$Backend") --logger 'trx;LogFileName=authoring.trx' `

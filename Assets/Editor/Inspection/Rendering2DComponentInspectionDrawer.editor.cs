@@ -2,11 +2,12 @@ using InnoEditor.Core;
 using System;
 using InnoEditor.ImGui;
 using InnoEditor.Inspection;
+using InnoEditor.Inspection.ImGui;
 using InnoEditor.Scene;
 using InnoEngine.Scene;
 using InnoEngine.Settings;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 /// <summary>
 /// Organizes 2D components around authoring tasks and records edits through the scene owner.
 /// </summary>

@@ -1,9 +1,10 @@
 using System;
 using InnoEditor.ImGui;
 using InnoEditor.Inspection;
+using InnoEditor.Inspection.ImGui;
 using InnoEngine.Assets;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Draws native Rendering2D authoring drafts through the shared Inspector.

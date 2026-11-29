@@ -5,7 +5,7 @@ using InnoEngine.Settings;
 using InnoEditor.ImGui;
 using InnoEditor.Settings;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 /// <summary>
 /// Provides the renderer-limit section of the unified 2D Project Settings page.
 /// </summary>

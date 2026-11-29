@@ -2,7 +2,7 @@ using InnoEngine.Assets;
 using InnoEngine.Reflection;
 using InnoEngine.Serialization;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Stores camera-stack post-process settings without prescribing a rendering backend.

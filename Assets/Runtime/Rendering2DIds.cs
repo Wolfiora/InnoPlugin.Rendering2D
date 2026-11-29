@@ -1,6 +1,6 @@
 using InnoEngine.Rendering;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Publishes the stable open protocols owned by the Inno 2D rendering Plugin.

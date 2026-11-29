@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using InnoEngine.Reflection;
 using InnoEngine.Scene;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Owns the structure-indexed extraction cache consumed by every 2D camera in one scene.

@@ -3,7 +3,7 @@ using InnoEngine.Assets;
 using InnoEngine.Rendering;
 using InnoEditor.Assets;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Provides concise creation and save workflows for editable native 2D assets.

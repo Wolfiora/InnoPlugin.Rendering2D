@@ -7,7 +7,7 @@ using InnoEngine.Serialization;
 using InnoEngine.Settings;
 using InnoEngine.Rendering;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Defines one project-local 2D sorting layer.

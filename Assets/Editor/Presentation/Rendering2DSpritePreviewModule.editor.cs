@@ -7,7 +7,7 @@ using InnoEditor.ImGui;
 using InnoEditor.Rendering;
 using InnoEngine.Rendering;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 /// <summary>
 /// Owns bounded, generation-scoped sprite previews for visible 2D authoring controls.
 /// </summary>

@@ -4,7 +4,7 @@ using InnoEngine.Scene;
 using InnoEngine.Serialization;
 using InnoEditor.Annotations;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Contributes a freeform polygon to the 2D light shadow-occluder set.

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using InnoEngine.Mathematics;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Creates deterministic source slices while preserving identities for unchanged rectangles.

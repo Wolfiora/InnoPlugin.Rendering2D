@@ -6,7 +6,7 @@ using InnoEngine.Reflection;
 using InnoEngine.Rendering;
 using InnoEngine.Serialization;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Selects the local emission volume used by a 2D particle effect.

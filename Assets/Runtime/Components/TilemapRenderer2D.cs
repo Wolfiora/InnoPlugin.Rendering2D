@@ -5,7 +5,7 @@ using InnoEngine.Scene;
 using InnoEngine.Serialization;
 using InnoEditor.Annotations;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Renders visible sparse tilemap cells through the same material and batching contract as sprites.

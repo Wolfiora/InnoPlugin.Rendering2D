@@ -9,7 +9,7 @@ using InnoEngine.Rendering;
 using InnoEngine.Scene;
 using InnoEngine.Settings;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 internal sealed class Rendering2DFrame
 {

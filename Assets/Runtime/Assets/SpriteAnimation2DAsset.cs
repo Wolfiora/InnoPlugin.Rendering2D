@@ -5,7 +5,7 @@ using InnoEngine.Assets;
 using InnoEngine.Reflection;
 using InnoEngine.Serialization;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Defines one timed sprite frame and optional stable gameplay event.

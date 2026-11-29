@@ -4,7 +4,7 @@ using System.Linq;
 
 using InnoEngine.Mathematics;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Identifies one integer tilemap coordinate.

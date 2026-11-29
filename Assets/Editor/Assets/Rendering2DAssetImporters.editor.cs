@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 using InnoEngine.Assets;
 using InnoEditor.Assets;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 internal abstract class NativeRendering2DAssetImporter<TAsset> : AssetImporter<TAsset>
     where TAsset : AssetObject

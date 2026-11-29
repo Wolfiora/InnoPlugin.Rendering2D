@@ -2,8 +2,9 @@ using System;
 using InnoEditor.Assets;
 using InnoEditor.ImGui;
 using InnoEditor.Inspection;
+using InnoEditor.Inspection.ImGui;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Draws selected Rendering2D source files through the same native asset drafts.

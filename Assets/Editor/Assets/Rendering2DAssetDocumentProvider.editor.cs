@@ -6,13 +6,14 @@ using InnoEditor.Assets;
 using InnoEditor.Core;
 using InnoEditor.ImGui;
 using InnoEditor.Inspection;
+using InnoEditor.Inspection.ImGui;
 using InnoEditor.Interactions;
 using InnoEditor.Rendering;
 using InnoEngine.Assets;
 using InnoEngine.Core;
 using InnoEngine.Rendering;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 internal sealed partial class Rendering2DAssetDocumentProvider(
     IEditorDocumentService documents,
     IEditorPreviewService previews,
@@ -25,6 +26,9 @@ internal sealed partial class Rendering2DAssetDocumentProvider(
     private readonly Dictionary<Guid, byte[]> m_snapshots = [];
     private readonly Dictionary<Guid, string> m_errors = [];
     public override string id => Rendering2DIds.assetDocumentProvider;
+
+    // Revert replaces the draft from source and records the change in shared History without writing files.
+    public override bool supportsRevert => true;
 
     public override bool CanOpen(string assetPath) => Supports(Path.GetExtension(assetPath));
     internal void CompleteGestures(bool force = false)
@@ -338,6 +342,8 @@ internal sealed partial class Rendering2DAssetDocumentProvider(
         return stream.ToArray();
     }
 
+    internal static void ValidateHistory(EditorHistoryChange change) => _ = DecodeChange(change);
+
     private static ChangeData DecodeChange(EditorHistoryChange change)
     {
         if (!string.Equals(change.kind, Rendering2DIds.assetDraftHistory, StringComparison.Ordinal))
@@ -459,20 +465,31 @@ internal sealed partial class Rendering2DAssetDocumentProvider(
         internal byte[] current => provider.m_snapshots[context.documentID];
 
         /// <inheritdoc />
+        public object? CreateDraft(
+            object owner,
+            string propertyName,
+            object? value
+        ) => value;
+
+        /// <inheritdoc />
         public bool ChangeProperty(
             object owner,
             string propertyName,
-            Action mutation,
+            object? value,
             string historyName,
             string? mergeKey,
             string? componentName
         ) {
-            if (readOnly)
-                return false;
+            // Draft setters have already written the detached candidate; the last recorded snapshot remains the baseline.
             byte[] before = current;
+            if (readOnly)
+            {
+                draft.Restore(before);
+                return false;
+            }
             try
             {
-                mutation();
+                provider.RecordApplied(context, draft, before, historyName, mergeKey);
             }
             catch
             {
@@ -480,7 +497,6 @@ internal sealed partial class Rendering2DAssetDocumentProvider(
                 throw;
             }
 
-            provider.RecordApplied(context, draft, before, historyName, mergeKey);
             return true;
         }
 

@@ -9,7 +9,7 @@ using System.Text;
 using InnoEngine.Mathematics;
 using InnoEngine.Rendering;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Contains one composed atlas page and its portable color and optional lighting-map artifacts.

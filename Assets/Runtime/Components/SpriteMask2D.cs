@@ -6,7 +6,7 @@ using InnoEngine.Scene;
 using InnoEngine.Serialization;
 using InnoEditor.Annotations;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Writes one sprite-shaped stencil mask for ordered 2D drawables.

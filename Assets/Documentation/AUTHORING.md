@@ -43,7 +43,7 @@ Sprite Mask、Tilemap Renderer、Sorting Group 和 Particle System 同样使用�
 
 ```csharp
 using System;
-using Inno.Rendering2D;
+using Inno.Plugin.Rendering2D;
 using InnoEngine.Reflection;
 using InnoEngine.Scene;
 

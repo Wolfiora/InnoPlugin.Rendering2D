@@ -3,7 +3,7 @@ using System.Linq;
 using Inno.Core.Mathematics;
 using Xunit;
 
-namespace Inno.Rendering2D.Tests;
+namespace Inno.Plugin.Rendering2D.Tests;
 
 public sealed class AtlasSlicingTests
 {

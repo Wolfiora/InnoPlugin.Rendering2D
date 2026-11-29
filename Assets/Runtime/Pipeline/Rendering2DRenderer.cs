@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using InnoEngine.Assets;
 using InnoEngine.Core;
+using InnoEngine.Input;
 using InnoEngine.Logging;
 using InnoEngine.Mathematics;
 using InnoEngine.References;
@@ -11,7 +12,7 @@ using InnoEngine.Rendering;
 using InnoEngine.Settings;
 using InnoEngine.Scene;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Configures host presentation helpers for one explicitly collected 2D viewport.
@@ -606,16 +607,62 @@ public static class Rendering2DRenderer
             bool selectedForPointer = ReferenceEquals(pointer, target);
             bool selectedForKeyboard = ReferenceEquals(pointer, keyboardTarget);
             RenderOutputInput routed = selectedForPointer && selectedForKeyboard ? input
-                : selectedForPointer ? new RenderOutputInput(input.pointerPosition,
-                    input.pointerInside, input.scrollDelta, input.modifiers,
-                    [], [], input.buttonsPressed, input.buttonsReleased, [])
-                : selectedForKeyboard ? new RenderOutputInput(default, false, default,
-                    input.modifiers, input.keysPressed, input.keysReleased, [], [], input.textInput)
+                : selectedForPointer ? SelectInput(input, true)
+                : selectedForKeyboard ? SelectInput(input, false)
                 : RenderOutputInput.empty;
             pointer.Advance(routed, selectedForPointer ? targetPosition : default,
                 options?.frameIndex ?? 0);
         }
     }
+
+    private static RenderOutputInput SelectInput(
+        RenderOutputInput input,
+        bool pointer
+    ) {
+        InputSnapshot source = input.snapshot;
+        // Ordered changes are split with their aggregates so each target observes one consistent frame.
+        if (pointer)
+        {
+            InputSnapshot pointerFrame = new(
+                source.frameIndex,
+                mouseButtonsPressed: source.mouseButtonsPressed,
+                mouseButtonsReleased: source.mouseButtonsReleased,
+                mousePosition: source.mousePosition,
+                mouseDelta: source.mouseDelta,
+                scrollDelta: source.scrollDelta,
+                modifiers: source.modifiers,
+                changes: source.changes.Where(static change => IsPointerChange(change.kind) || change.kind == InputChangeKind.FocusLost)
+            );
+            return new RenderOutputInput(
+                input.pointerPosition,
+                input.pointerInside,
+                pointerFrame,
+                input.interactionEnabled
+            );
+        }
+
+        InputSnapshot keyboardFrame = new(
+            source.frameIndex,
+            keysPressed: source.keysPressed,
+            keysReleased: source.keysReleased,
+            modifiers: source.modifiers,
+            textInput: source.textInput,
+            changes: source.changes.Where(static change => !IsPointerChange(change.kind)),
+            composition: source.composition
+        );
+        return new RenderOutputInput(
+            default,
+            false,
+            keyboardFrame,
+            input.interactionEnabled
+        );
+    }
+
+    private static bool IsPointerChange(InputChangeKind kind)
+        => kind is InputChangeKind.PointerMoved
+            or InputChangeKind.ButtonPressed
+            or InputChangeKind.ButtonReleased
+            or InputChangeKind.Scrolled;
 
     private static bool SpriteCoversPointer(
         Rendering2DQuad quad,

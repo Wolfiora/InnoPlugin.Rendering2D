@@ -14,7 +14,7 @@ using Inno.Rendering;
 using Inno.Rendering.Assets;
 using Xunit;
 
-namespace Inno.Rendering2D.Tests;
+namespace Inno.Plugin.Rendering2D.Tests;
 
 public sealed class DocumentLifecycleTests
 {
@@ -75,7 +75,9 @@ public sealed class DocumentLifecycleTests
     {
         public override string id => Rendering2DIds.assetDocumentProvider;
         public override bool CanOpen(string assetPath) => assetPath.EndsWith(".ispriteanimation2d", StringComparison.Ordinal);
+        public override bool supportsRevert => false;
         public override bool Save(EditorDocumentContext context) => throw new InvalidOperationException("Candidate assets are unavailable.");
+        public override bool Revert(EditorDocumentContext context) => throw new InvalidOperationException("Candidate assets are unavailable.");
     }
 
     private sealed class UnavailablePreviews : IEditorPreviewService

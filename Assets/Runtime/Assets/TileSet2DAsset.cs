@@ -6,7 +6,7 @@ using InnoEngine.Mathematics;
 using InnoEngine.Reflection;
 using InnoEngine.Serialization;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Selects how one neighboring cell participates in a rule-tile match.

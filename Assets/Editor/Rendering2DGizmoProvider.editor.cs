@@ -3,7 +3,7 @@ using InnoEditor.Rendering;
 using InnoEngine.Mathematics;
 using InnoEngine.Scene;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Contributes selectable 2D camera and light icons with selected influence outlines.

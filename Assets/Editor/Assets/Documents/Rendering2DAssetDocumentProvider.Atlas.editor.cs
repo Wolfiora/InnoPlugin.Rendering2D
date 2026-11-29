@@ -7,7 +7,7 @@ using InnoEditor.Rendering;
 using InnoEngine.Assets;
 using InnoEngine.Rendering;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 internal sealed partial class Rendering2DAssetDocumentProvider
 {
     private sealed partial class AtlasDraft(SpriteAtlas2DAsset asset) : Draft

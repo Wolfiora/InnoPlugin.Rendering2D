@@ -4,11 +4,12 @@ using System.Numerics;
 using InnoEditor.Assets;
 using InnoEditor.ImGui;
 using InnoEditor.Inspection;
+using InnoEditor.Inspection.ImGui;
 using InnoEditor.Rendering;
 using InnoEngine.Rendering;
 using Rect = InnoEngine.Mathematics.Rect;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 internal sealed partial class Rendering2DAssetDocumentProvider
 {
     private sealed partial class AtlasDraft

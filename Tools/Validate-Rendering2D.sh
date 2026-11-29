@@ -65,7 +65,7 @@ compiler_assembly="$(
     "$dotnet_command" msbuild "$build_project" -nologo -getProperty:TargetPath -p:Configuration=Debug -p:DesignTimeBuild=true
 )"
 compiler_assembly="${compiler_assembly//$'\r'/}"
-"$dotnet_command" "$compiler_assembly" scripts --engine-root "$engine_root" --tools-target macos-arm64 \
+"$dotnet_command" "$compiler_assembly" scripts --engine-root "$engine_root" \
     --dotnet "$dotnet_command" --project "$project_root" --output "$project_root/Library/Validation/Scripts" --ide
 
 "$dotnet_command" build "$project_root/Inno.EditorScripts.csproj" \
@@ -76,7 +76,7 @@ compiler_assembly="${compiler_assembly//$'\r'/}"
 
 echo "Rendering2D Metal GPU validation passed. Log: $validation_log"
 
-"$dotnet_command" test "$source_root/Tests/InnoEngine.Rendering2D.Tests/InnoEngine.Rendering2D.Tests.csproj" \
+"$dotnet_command" test "$source_root/Tests/Inno.Plugin.Rendering2D.Tests/Inno.Plugin.Rendering2D.Tests.csproj" \
     --configuration Release --disable-build-servers -m:1 -nr:false -p:UseSharedCompilation=false -warnaserror \
     --artifacts-path "$project_root/Library/Validation/Tests" \
     --results-directory "$source_root/Logs/Authoring-Metal" --logger 'trx;LogFileName=authoring.trx' \

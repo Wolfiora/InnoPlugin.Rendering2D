@@ -4,7 +4,7 @@ using InnoEditor.Interactions;
 using InnoEngine.Assets;
 using InnoEngine.Mathematics;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Encodes and records reload-safe tilemap gestures in the shared Editor history.
@@ -155,6 +155,9 @@ public static class TilemapHistory2D
 [EditorHistoryHandler(TilemapHistory2D.kind)]
 public sealed class TilemapHistoryHandler2D : EditorHistoryHandler
 {
+    /// <inheritdoc />
+    protected override void Validate(EditorHistoryChange change) => _ = TilemapHistory2D.Decode(change.payload.ReadBytes());
+
     /// <inheritdoc />
     protected override EditorHistoryAvailability Query(
         EditorHistoryContext context,

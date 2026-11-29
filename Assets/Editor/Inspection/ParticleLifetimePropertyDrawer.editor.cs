@@ -2,11 +2,12 @@ using System;
 using System.Linq;
 using InnoEditor.ImGui;
 using InnoEditor.Inspection;
+using InnoEditor.Inspection.ImGui;
 using InnoEngine.Mathematics;
 using ParticleEditorColor = System.Numerics.Vector4;
 using ParticleEditorPoint = System.Numerics.Vector2;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 /// <summary>
 /// Presents particle lifetime curves and gradients with sampled previews and ordered, named key controls.
 /// </summary>

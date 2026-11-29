@@ -56,7 +56,7 @@ Assets/Editor/
 │   ├── SpriteShaderPreview.editor.cs              复用现有管线
 │   └── SpritePreviewPipeline.Thumbnail.editor.cs   Sprite 离屏预览
 └── Settings/                                      现有项目设置入口
-Tests/InnoEngine.Rendering2D.Tests/
+Tests/Inno.Plugin.Rendering2D.Tests/
 ├── AnimationEditingTests.cs
 ├── AnimatorLifecycleTests.cs
 ├── AssetValidationTests.cs

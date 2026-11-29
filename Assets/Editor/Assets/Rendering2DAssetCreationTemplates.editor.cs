@@ -2,7 +2,7 @@ using InnoEditor.Assets;
 using InnoEditor.Rendering;
 using InnoEngine.Rendering;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Creates an empty authorable Sprite Atlas source.

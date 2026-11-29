@@ -120,7 +120,7 @@ grid and navigation while extraction and Game/Player output stop. Removing the s
 2D model completely. More than one 2D system in the same scene remains a hard ownership error.
 
 ```csharp
-using Inno.Rendering2D;
+using Inno.Plugin.Rendering2D;
 using InnoEngine.Mathematics;
 using InnoEngine.Scene;
 

@@ -6,7 +6,7 @@ using InnoEngine.Scene;
 using InnoEngine.Serialization;
 using InnoEditor.Annotations;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Advances stable sprite animation frames through the normal scene behavior lifecycle.

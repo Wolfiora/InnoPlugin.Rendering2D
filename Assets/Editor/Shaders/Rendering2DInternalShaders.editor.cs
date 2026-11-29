@@ -7,7 +7,7 @@ using InnoEngine.Serialization;
 using InnoEditor.Rendering.Shaders;
 using InnoEditor.Rendering.Assets;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Creates Pipeline-owned programs through the same graph and source-function compiler used by user shaders.

@@ -7,7 +7,7 @@ using InnoEngine.Reflection;
 using InnoEngine.Rendering;
 using InnoEngine.Serialization;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Identifies one sprite region independently from its display name and packed location.

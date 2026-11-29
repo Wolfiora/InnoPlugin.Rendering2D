@@ -5,13 +5,13 @@ using InnoEngine.References;
 using InnoEngine.Rendering;
 using InnoEngine.Scene;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Contributes an independently navigable 2D model layer and picking controller to the Scene viewport.
 /// </summary>
 [EditorViewportContributorExtension(
-    "Inno.Rendering2D." + nameof(Rendering2DSceneViewportContributor),
+    "Inno.Plugin.Rendering2D." + nameof(Rendering2DSceneViewportContributor),
     "inno.editor.viewport.scene",
     order: 1000,
     controllerPriority: 100)]

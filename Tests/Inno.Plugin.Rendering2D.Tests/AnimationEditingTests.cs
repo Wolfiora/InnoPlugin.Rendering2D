@@ -4,7 +4,7 @@ using Inno.Rendering.Assets;
 using Inno.Rendering;
 using Xunit;
 
-namespace Inno.Rendering2D.Tests;
+namespace Inno.Plugin.Rendering2D.Tests;
 
 public sealed class AnimationEditingTests
 {

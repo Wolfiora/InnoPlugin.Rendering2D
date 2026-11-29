@@ -2,13 +2,13 @@ using System;
 using InnoEditor.Rendering;
 using InnoEngine.Rendering;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Contributes the active runtime 2D camera stack to the Game viewport.
 /// </summary>
 [EditorViewportContributorExtension(
-    "Inno.Rendering2D." + nameof(Rendering2DGameViewportContributor),
+    "Inno.Plugin.Rendering2D." + nameof(Rendering2DGameViewportContributor),
     "inno.editor.viewport.game",
     order: 1000,
     controllerPriority: 100)]

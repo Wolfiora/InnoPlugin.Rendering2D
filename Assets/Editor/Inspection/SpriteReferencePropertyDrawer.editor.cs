@@ -1,10 +1,11 @@
 using System;
 using InnoEditor.ImGui;
 using InnoEditor.Inspection;
+using InnoEditor.Inspection.ImGui;
 using InnoEngine.Assets;
 using InnoEngine.Rendering;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 /// <summary>
 /// Presents sprite sources by asset and region name while keeping storage identities private.
 /// </summary>

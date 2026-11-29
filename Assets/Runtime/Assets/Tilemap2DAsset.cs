@@ -6,7 +6,7 @@ using InnoEngine.Mathematics;
 using InnoEngine.Reflection;
 using InnoEngine.Serialization;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Stores one sparse tilemap cell with transform flags and tint.

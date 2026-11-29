@@ -4,7 +4,7 @@ using InnoEngine.Rendering;
 using InnoEditor.Rendering;
 using InnoEditor.Shaders;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Provides a neutral unlit Sprite swatch without creating a Scene or altering a Material asset.

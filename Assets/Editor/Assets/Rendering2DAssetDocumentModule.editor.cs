@@ -3,11 +3,12 @@ using InnoEditor.Assets;
 using InnoEditor.Core;
 using InnoEditor.ImGui;
 using InnoEditor.Inspection;
+using InnoEditor.Inspection.ImGui;
 using InnoEditor.Interactions;
 using InnoEditor.Rendering;
 using InnoEngine.Assets;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Registers stable document ownership; typed drafts hydrate only after candidate publication.
@@ -91,6 +92,7 @@ public sealed class Rendering2DAssetDocumentModule(
         EditorHistoryChange change,
         EditorHistoryDirection direction
     ) => m_provider?.ApplyHistory(change, direction) ?? EditorHistoryResult.Failure("The 2D asset draft provider is reloading.");
+    internal static void ValidateHistory(EditorHistoryChange change) => Rendering2DAssetDocumentProvider.ValidateHistory(change);
     internal bool TryMergeHistory(
         EditorHistoryChange older,
         EditorHistoryChange newer,

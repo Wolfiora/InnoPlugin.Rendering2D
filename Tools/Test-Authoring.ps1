@@ -2,7 +2,6 @@
 param(
     [Parameter(Mandatory)][string]$EngineRoot,
     [Parameter(Mandatory)][string]$BuildAssembly,
-    [Parameter(Mandatory)][string]$ToolsTarget,
     [Parameter(Mandatory)][string]$Output,
     [string]$DotNet = 'dotnet'
 )
@@ -15,9 +14,9 @@ $compilerPath = (Resolve-Path -LiteralPath $BuildAssembly).Path
 $outputPath = [IO.Path]::GetFullPath($Output)
 $scriptsPath = Join-Path $outputPath 'scripts'
 $engineAssemblies = Split-Path -Parent $compilerPath
-$tests = Join-Path $projectRoot 'Tests/InnoEngine.Rendering2D.Tests/InnoEngine.Rendering2D.Tests.csproj'
+$tests = Join-Path $projectRoot 'Tests/Inno.Plugin.Rendering2D.Tests/Inno.Plugin.Rendering2D.Tests.csproj'
 
-& $dotnetHost $compilerPath scripts --engine-root $enginePath --tools-target $ToolsTarget `
+& $dotnetHost $compilerPath scripts --engine-root $enginePath `
     --project $projectRoot --output $scriptsPath --ide --dotnet $dotnetHost
 if ($LASTEXITCODE -ne 0) { throw 'Formal plugin script compilation failed.' }
 

@@ -8,7 +8,7 @@ using InnoEngine.Serialization;
 using InnoEditor.Rendering.Assets;
 using InnoEditor.Rendering.Shaders;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Creates a complete explicit-stage Sprite Shader from graph-authored reusable nodes.

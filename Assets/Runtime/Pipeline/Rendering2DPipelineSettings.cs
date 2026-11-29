@@ -3,7 +3,7 @@ using InnoEngine.Rendering;
 using InnoEngine.Serialization;
 using InnoEditor.Annotations;
 
-namespace Inno.Rendering2D;
+namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
 /// Stores persistent 2D resource choices inside the configured Pipeline asset.
