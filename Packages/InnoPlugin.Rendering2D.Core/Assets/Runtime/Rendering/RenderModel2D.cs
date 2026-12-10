@@ -27,7 +27,7 @@ public sealed class RenderModel2D : IRenderModel
             "2D/" + session.id,
             RenderPipeline2D.pipeline,
             RenderPipeline2D.CreateFrame(session.content, view, camera.background)
-        );
+        ) { requiresTextureTarget = true };
     }
 
     /// <inheritdoc/>
