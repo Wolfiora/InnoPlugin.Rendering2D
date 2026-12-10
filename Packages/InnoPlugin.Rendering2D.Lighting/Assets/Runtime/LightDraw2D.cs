@@ -84,7 +84,7 @@ internal sealed record LightDraw2D(
             commands.BindTexture(COOKIE, texture);
             commands.BindVertexBuffer(vertices);
             commands.BindInstanceBuffer(upload);
-            commands.Draw(6, upload.elementCount);
+            commands.Draw(6);
         };
     }
 
