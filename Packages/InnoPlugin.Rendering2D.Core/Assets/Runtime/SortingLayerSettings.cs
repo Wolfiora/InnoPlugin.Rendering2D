@@ -15,6 +15,9 @@ public sealed class SortingLayerSettings : ISerializable
 {
     private SortingLayer[] m_layers = [new SortingLayer { id = Guid.Empty, name = "Default" }];
 
+    /// <summary>Gets the persistent project setting identifier.</summary>
+    public static ProjectSettingID id => new("rendering2d.core.sorting-layers");
+
     /// <summary>
     /// Gets a copy of the ordered layers or replaces them, retaining the built-in Default.
     /// </summary>
@@ -29,6 +32,10 @@ public sealed class SortingLayerSettings : ISerializable
             var names = new HashSet<string>(StringComparer.Ordinal);
             foreach (SortingLayer layer in value)
             {
+                if (layer.id == Guid.Empty && layer.name != "Default")
+                {
+                    throw new ArgumentException("The Default sorting layer cannot be renamed.", nameof(value));
+                }
                 if (string.IsNullOrWhiteSpace(layer.name) || !identities.Add(layer.id) || !names.Add(layer.name))
                 {
                     throw new ArgumentException("Sorting layers require distinct identities and non-empty, distinct names.", nameof(value));

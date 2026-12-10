@@ -70,14 +70,26 @@ void Initialize(
             references
         )
     );
-    if (feature == "Sprites")
+    if (feature is "Core" or "Sprites")
     {
         WriteDefinition(
-            Path.Combine(assetsRoot, "Editor", "Authoring", "Sprites.Authoring.iasmdef"),
+            Path.Combine(assetsRoot, "Editor", "Authoring", feature + ".Authoring.iasmdef"),
             new ScriptAssemblyDefinitionAsset(
-                "Inno.Rendering2D.Sprites.Editor.Authoring",
+                "Inno.Rendering2D." + feature + ".Editor.Authoring",
                 ScriptAssemblyScope.Editor,
-                ["Inno.Rendering2D.Sprites.Runtime"]
+                ["Inno.Rendering2D." + feature + ".Runtime"]
+            )
+        );
+    }
+    if (feature == "Core")
+    {
+        WriteDefinition(
+            Path.Combine(assetsRoot, "Editor", "Presentation", "Core.Presentation.iasmdef"),
+            new ScriptAssemblyDefinitionAsset(
+                "Inno.Rendering2D.Core.Editor.Presentation",
+                ScriptAssemblyScope.Editor,
+                ["Inno.Rendering2D.Core.Runtime"],
+                editorPresentation: true
             )
         );
     }

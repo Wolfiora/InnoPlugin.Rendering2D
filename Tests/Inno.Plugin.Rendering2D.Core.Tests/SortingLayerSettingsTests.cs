@@ -32,6 +32,7 @@ public sealed class SortingLayerSettingsTests
         SortingLayer defaultLayer = Assert.Single(settings.layers);
         Assert.Throws<ArgumentException>(() => settings.layers = []);
         Assert.Throws<ArgumentException>(() => settings.layers = [defaultLayer, defaultLayer]);
+        Assert.Throws<ArgumentException>(() => settings.layers = [new SortingLayer { id = Guid.Empty, name = "Retired" }]);
         Assert.Equal(defaultLayer, Assert.Single(settings.layers));
     }
 }

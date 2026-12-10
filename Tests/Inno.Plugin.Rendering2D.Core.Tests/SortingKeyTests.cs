@@ -7,6 +7,20 @@ namespace Inno.Plugin.Rendering2D.Core.Tests;
 public sealed class SortingKeyTests
 {
     [Fact]
+    public void GroupPathKeepsMembersTogetherAcrossTheirOwnLayers()
+    {
+        var group = new SortingKey(0, 1, 0f, Guid.NewGuid());
+        var nestedGroup = new SortingKey(0, 0, 0f, Guid.NewGuid());
+        var memberFront = new SortingKey(10, 0, 0f, Guid.NewGuid());
+        var memberBack = new SortingKey(-10, 0, 0f, Guid.NewGuid());
+        var outsider = new SortingKey(0, 2, 0f, Guid.NewGuid());
+
+        Assert.True(SortingResolver.ComparePaths([group, nestedGroup, memberFront], [outsider]) < 0);
+        Assert.True(SortingResolver.ComparePaths([group, memberBack], [outsider]) < 0);
+        Assert.True(SortingResolver.ComparePaths([group, memberBack], [group, nestedGroup, memberFront]) < 0);
+    }
+
+    [Fact]
     public void DrawOrderUsesLayerThenOrderThenDescendingDistanceThenIdentity()
     {
         var first = new SortingKey(
