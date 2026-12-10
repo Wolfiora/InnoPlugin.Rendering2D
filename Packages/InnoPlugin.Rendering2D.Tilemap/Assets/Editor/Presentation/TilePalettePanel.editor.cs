@@ -9,9 +9,9 @@ using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
-using Inno.Plugin.Rendering2D.Sprites;
 using InnoEditor.Interactions;
 using InnoEngine.Assets;
+using Inno.Plugin.Rendering2D.Sprites;
 
 namespace Inno.Plugin.Rendering2D.Tilemap;
 
@@ -86,13 +86,17 @@ public sealed class TilePalettePanel : EditorContentPanel
             };
 
             var toolbar = new WrapPanel { Children = { m_operation, m_edit, m_showGrid } };
-            toolbar.Children.Add(Command("Use Selected Tilemap", () =>
-            {
-                var selected = new List<object>();
-                context.queries.GetSelection().CopyTargets(context, selected);
-                m_state.target = TilePaletteSession.FindTilemap(selected.LastOrDefault());
-                m_state.Report(m_state.target is null ? "Select a Tilemap in the Hierarchy." : null);
-            }));
+            Button useSelectedTilemap = Command(
+                "Use Selected Tilemap",
+                () =>
+                {
+                    List<object> selected = [];
+                    context.queries.GetSelection().CopyTargets(context, selected);
+                    m_state.target = TilePaletteSession.FindTilemap(selected.LastOrDefault());
+                    m_state.Report(m_state.target is null ? "Select a Tilemap in the Hierarchy." : null);
+                }
+            );
+            toolbar.Children.Add(useSelectedTilemap);
             toolbar.Children.Add(Command("Clear Target", () => m_state.target = null));
 
             m_showGrid.IsCheckedChanged += (
@@ -154,10 +158,14 @@ public sealed class TilePalettePanel : EditorContentPanel
             navigation.Children.Add(Command("↑", () => MovePage(0, HEIGHT)));
             navigation.Children.Add(m_coordinateLabel);
             var brush = new WrapPanel();
-            brush.Children.Add(Command("Rotate", () => m_state.brush = m_state.brush with
-            {
-                quarterTurns = (m_state.brush.quarterTurns + 1) & 3
-            }));
+            Button rotateBrush = Command(
+                "Rotate",
+                () => m_state.brush = m_state.brush with
+                {
+                    quarterTurns = (m_state.brush.quarterTurns + 1) & 3
+                }
+            );
+            brush.Children.Add(rotateBrush);
             brush.Children.Add(Command("Flip X", () => m_state.brush = m_state.brush with { flipX = !m_state.brush.flipX }));
             brush.Children.Add(Command("Flip Y", () => m_state.brush = m_state.brush with { flipY = !m_state.brush.flipY }));
             var activeBrush = new Expander
@@ -179,6 +187,13 @@ public sealed class TilePalettePanel : EditorContentPanel
             m_timer.Start();
             RenderCells();
             Refresh();
+        }
+
+        public void Dispose()
+        {
+            m_timer.Stop();
+            m_timer.Tick -= QueueRefresh;
+            DisposeImages();
         }
 
         private Button Command(
@@ -223,11 +238,11 @@ public sealed class TilePalettePanel : EditorContentPanel
             }
             m_edit.IsEnabled = palette?.assetPath.source == AssetSourceID.project;
             m_brushLabel.Text = m_state.brush.tile is { } tile
-                ? $"{tile.name}  •  {(m_state.brush.quarterTurns & 3) * 90}°"
-                : "Choose a Tile or a palette cell.";
+                                ? $"{tile.name}  •  {(m_state.brush.quarterTurns & 3) * 90}°"
+                                : "Choose a Tile or a palette cell.";
             m_status.Text = m_state.error ?? (m_state.target is { isDestroyed: false } map
-                ? $"Active Tilemap: {map.gameObject.name}"
-                : "Active Tilemap: Hierarchy selection");
+                                              ? $"Active Tilemap: {map.gameObject.name}"
+                                              : "Active Tilemap: Hierarchy selection");
         }
 
         private void MovePage(
@@ -295,13 +310,6 @@ public sealed class TilePalettePanel : EditorContentPanel
                 return new TextBlock { Text = sprite.name };
             }
             return new Image { Source = new CroppedBitmap(bitmap, rect), Stretch = Stretch.Uniform };
-        }
-
-        public void Dispose()
-        {
-            m_timer.Stop();
-            m_timer.Tick -= QueueRefresh;
-            DisposeImages();
         }
 
         private void DisposeImages()
