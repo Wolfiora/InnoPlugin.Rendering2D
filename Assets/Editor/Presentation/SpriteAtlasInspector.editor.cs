@@ -73,7 +73,7 @@ public sealed class SpriteAtlasInspector(
             view.Button("Packing Preview", Pack, mutates: false);
             if (status.Parent is Panel old)
                 old.Children.Remove(status);
-            view.fields.Children.Add(status);
+            view.Add(status);
             view.Label($"{value.pages.Length} published pages · {value.regions.Length} published regions");
             view.Section("Sources");
             view.Button("Add Texture Source", () => Change("Add Atlas Source", asset =>
@@ -189,7 +189,7 @@ public sealed class SpriteAtlasInspector(
                     preview.handle = handle;
             };
             surface.DetachedFromVisualTree += (_, _) => preview.handle = default;
-            view.fields.Children.Add(canvas);
+            view.Add(canvas);
 
             NumericUpDown LocalInteger(
                 string label,

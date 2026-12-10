@@ -17,7 +17,7 @@ internal static class ParticleLifetimeFields
     ) {
         view.Section("Size Over Lifetime");
         ParticleCurveKey2D[] keys = curve.keys ?? [];
-        view.fields.Children.Add(new LifetimePreview(curve, default, false));
+        view.Add(new LifetimePreview(curve, default, false));
         for (int i = 0; i < keys.Length; i++)
         {
             int index = i;
@@ -48,7 +48,7 @@ internal static class ParticleLifetimeFields
     ) {
         view.Section("Color Over Lifetime");
         ParticleGradientKey2D[] keys = gradient.keys ?? [];
-        view.fields.Children.Add(new LifetimePreview(default, gradient, true));
+        view.Add(new LifetimePreview(default, gradient, true));
         for (int i = 0; i < keys.Length; i++)
         {
             int index = i;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using InnoEditor.Aavalonia;
 using InnoEditor.Interactions;
 using InnoEditor.Settings;
 using InnoEngine.Assets;
@@ -30,7 +31,7 @@ public sealed class Rendering2DProjectSettingsEditor : ProjectSettingEditor<Rend
     {
         var path = new TextBox { Text = setting.pipeline?.assetPath.ToString(), PlaceholderText = "2D pipeline source path" };
         var status = new TextBlock { Text = setting.pipeline?.name ?? "No pipeline configured" };
-        var fields = new StackPanel { Spacing = 8, Children = { status, path } };
+        var fields = new StackPanel { Spacing = 8, Children = { status, AvaloniaInspectorControls.CreateRow<Control>("Pipeline", path) } };
         var buttons = new StackPanel { Spacing = 6, Orientation = Orientation.Horizontal };
         var assign = new Button { Content = "Assign Pipeline" };
         var useDefault = new Button { Content = "Use Plugin Default Pipeline" };
@@ -107,7 +108,7 @@ public sealed class Rendering2DSortingLayersProjectSettingsEditor : ProjectSetti
         var status = new TextBlock();
         var newName = new TextBox { Text = "Layer", PlaceholderText = "New layer name" };
         var create = new Button { Content = "Add Sorting Layer" };
-        var fields = new StackPanel { Spacing = 8, Children = { rows, status, newName } };
+        var fields = new StackPanel { Spacing = 8, Children = { rows, status, AvaloniaInspectorControls.CreateRow<Control>("Name", newName) } };
         int newOrder = 0;
         Rendering2DSettingsControls.AddNumber(fields, "New Order", 0, int.MinValue, 1, value => newOrder = (int)value);
         fields.Children.Add(create);
@@ -150,7 +151,7 @@ public sealed class Rendering2DSortingLayersProjectSettingsEditor : ProjectSetti
                     layers[layerIndex] = current.With(name.Text ?? string.Empty, current.order);
                     _ = Apply(layers);
                 });
-                row.Children.Add(name);
+                row.Children.Add(AvaloniaInspectorControls.CreateRow<Control>("Name", name));
                 Rendering2DSettingsControls.AddNumber(row, "Order", layer.order, int.MinValue, 1, value => submit(() =>
                 {
                     var layers = new List<SortingLayer2DDefinition>(setting.sortingLayers);
@@ -206,7 +207,6 @@ internal static class Rendering2DSettingsControls
         decimal increment,
         Action<decimal> changed
     ) {
-        fields.Children.Add(new TextBlock { Text = label });
         var input = new NumericUpDown
         {
             Value = value,
@@ -224,6 +224,6 @@ internal static class Rendering2DSettingsControls
                 changed(edited);
             }
         };
-        fields.Children.Add(input);
+        fields.Children.Add(AvaloniaInspectorControls.CreateRow<Control>(label, input));
     }
 }

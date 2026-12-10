@@ -111,7 +111,7 @@ public sealed class SpriteAnimationInspector(
             }));
             layout.Section("Timeline");
             var playback = new WrapPanel { Orientation = Orientation.Horizontal };
-            root.Children.Add(playback);
+            layout.Add(playback);
             PlaybackButton("Play / Pause", () => playing = !playing);
             PlaybackButton("Stop", () => { playing = false; time = 0; });
             PlaybackButton("Previous", () => SelectFrame(frame - 1));
@@ -121,7 +121,7 @@ public sealed class SpriteAnimationInspector(
             if (document.context.modules.TryGet(out Rendering2DSpritePreviewModule? thumbnails))
             {
                 var previewRow = new WrapPanel();
-                root.Children.Add(previewRow);
+                layout.Add(previewRow);
                 if (adjacent)
                     previewRow.Children.Add(thumbnails.CreateThumbnail(previews, controls, () => SpriteAt(-1), 72));
                 previewRow.Children.Add(thumbnails.CreateThumbnail(previews, controls, () => SpriteAt(0), 150));

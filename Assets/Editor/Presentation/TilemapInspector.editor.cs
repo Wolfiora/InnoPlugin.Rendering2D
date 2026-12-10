@@ -124,7 +124,7 @@ public sealed class TilemapInspector(
             };
             view.Row("Tile", picker);
             if (document.context.modules.TryGet(out Rendering2DSpritePreviewModule? thumbnails))
-                view.fields.Children.Add(thumbnails.CreateThumbnail(previews, controls, () =>
+                view.Add(thumbnails.CreateThumbnail(previews, controls, () =>
                     value.tileSet is { } set && set.TryGetTile(tileID, out TileDefinition2D tile) ? tile.sprite : default, 72));
             var tools = new ComboBox { ItemsSource = Enum.GetValues<PaintTool>(), SelectedItem = tool };
             tools.SelectionChanged += (_, _) =>
@@ -152,7 +152,7 @@ public sealed class TilemapInspector(
                 tool = PaintTool.Stamp;
                 tools.SelectedItem = tool;
             }, mutates: false);
-            view.fields.Children.Add(canvas);
+            view.Add(canvas);
             Guid gesture = default;
             TilemapPosition2D start = default;
             TilemapPosition2D previous = default;

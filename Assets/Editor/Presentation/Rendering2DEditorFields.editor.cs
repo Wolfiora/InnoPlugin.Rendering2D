@@ -1,7 +1,6 @@
 using System;
-using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Layout;
+using InnoEditor.Aavalonia;
 using InnoEngine.Assets;
 
 namespace Inno.Plugin.Rendering2D;
@@ -11,16 +10,20 @@ internal sealed class Rendering2DDocumentFields<TAsset>(
     Action<Action> submit
 ) where TAsset : AssetObject
 {
+    private StackPanel? m_section;
+
     internal StackPanel fields { get; } = new() { Spacing = 6 };
 
-    internal void Section(string title) => fields.Children.Add(new TextBlock
+    internal void Section(string title)
     {
-        Text = title,
-        FontWeight = Avalonia.Media.FontWeight.SemiBold,
-        Margin = new Thickness(0, 8, 0, 0)
-    });
+        var section = new StackPanel { Spacing = 4 };
+        fields.Children.Add(AvaloniaInspectorControls.CreateSection<Control>(title, section));
+        m_section = section;
+    }
 
-    internal void Label(string text) => fields.Children.Add(new TextBlock
+    internal void Add(Control control) => (m_section ?? fields).Children.Add(control);
+
+    internal void Label(string text) => Add(new TextBlock
     {
         Text = text,
         TextWrapping = Avalonia.Media.TextWrapping.Wrap
@@ -105,7 +108,7 @@ internal sealed class Rendering2DDocumentFields<TAsset>(
             _,
             _
         ) => submit(activate);
-        fields.Children.Add(control);
+        Add(control);
     }
 
     internal void Edit(
@@ -116,18 +119,7 @@ internal sealed class Rendering2DDocumentFields<TAsset>(
     internal void Row(
         string label,
         Control control
-    ) {
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,3*"), ColumnSpacing = 8 };
-        row.Children.Add(new TextBlock
-        {
-            Text = label,
-            VerticalAlignment = VerticalAlignment.Center,
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap
-        });
-        Grid.SetColumn(control, 1);
-        row.Children.Add(control);
-        fields.Children.Add(row);
-    }
+    ) => Add(AvaloniaInspectorControls.CreateRow(label, control));
 
     private void Number(
         string label,

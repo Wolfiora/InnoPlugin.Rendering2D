@@ -54,7 +54,7 @@ public sealed class ParticleEffectInspector(
         var view = new Rendering2DDocumentFields<ParticleEffect2DAsset>(document, submit);
         view.Section("Rendering");
         if (document.context.modules.TryGet(out Rendering2DSpritePreviewModule? thumbnails))
-            view.fields.Children.Add(thumbnails.CreateThumbnail(previews, controls, () => value.sprite, 96));
+            view.Add(thumbnails.CreateThumbnail(previews, controls, () => value.sprite, 96));
         if (value.sprite.atlas is { } atlas && atlas.regions.Length > 0)
         {
             var regions = new ComboBox { IsEnabled = !document.isReadOnly };

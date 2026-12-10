@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Text.Json;
 using Avalonia.Controls;
+using InnoEditor.Aavalonia;
 using InnoEditor.Interactions;
 using InnoEditor.Scene;
 using InnoEngine.Assets;
@@ -85,7 +86,7 @@ public abstract class Rendering2DComponentInspector : EditorInspector
                     _ = context.actions.Execute(context.actions.CreateRequest(SceneActionIDs.SET_PROPERTY, assignment, [reference]));
                 });
             };
-            return new StackPanel { Spacing = 4, Children = { new TextBlock { Text = label }, picker } };
+            return AvaloniaInspectorControls.CreateRow<Control>(label, picker);
         });
     }
 

@@ -82,7 +82,7 @@ public sealed class TileSetInspector(
             };
             view.Row("Tile", picker);
             if (document.context.modules.TryGet(out Rendering2DSpritePreviewModule? thumbnails))
-                view.fields.Children.Add(thumbnails.CreateThumbnail(previews, controls, () => tile.sprite, 96));
+                view.Add(thumbnails.CreateThumbnail(previews, controls, () => tile.sprite, 96));
             view.Text("Name", tile.name, (asset, next) => ChangeTile(asset, tile.id, item => item with { name = next }));
             view.Text("Metadata", tile.metadata, (asset, next) => ChangeTile(asset, tile.id, item => item with { metadata = next }));
             view.Button("Remove Tile", () => Change("Remove Tile", asset => asset.tiles = asset.tiles.Where(item => item.id != tile.id).ToArray()));
