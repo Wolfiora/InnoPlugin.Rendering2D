@@ -4,8 +4,10 @@ using System.IO;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -33,6 +35,9 @@ public sealed class SpriteEditorPanel : EditorContentPanel
 
     /// <inheritdoc/>
     public override System.Numerics.Vector2 initialSize => new(900, 600);
+
+    /// <inheritdoc/>
+    public override bool fillsPanel => true;
 
     /// <inheritdoc/>
     protected override void BuildContent(
@@ -106,7 +111,14 @@ public sealed class SpriteEditorPanel : EditorContentPanel
             if (path is not { } source || !string.Equals(Path.GetExtension(source.localPath), ".png", StringComparison.OrdinalIgnoreCase)
                 || !Assets.TryLoad(source, out TextureAsset? selected) || selected is null)
             {
-                Content = new TextBlock { Text = "Select a PNG texture or a Sprite in the Project browser." };
+                Content = new TextBlock
+                {
+                    Text = "Select a PNG texture or a Sprite in the Project browser.",
+                    TextWrapping = TextWrapping.Wrap,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(12)
+                };
                 return;
             }
 
@@ -124,52 +136,105 @@ public sealed class SpriteEditorPanel : EditorContentPanel
             SpriteTextureSettings settings = snapshot.value as SpriteTextureSettings ?? new SpriteTextureSettings();
             bool writable = path.source == AssetSourceID.project;
             var canvas = new SpriteCanvas(image) { Focusable = true };
-            var list = new ListBox { MinHeight = 100, MaxHeight = 200 };
+            var list = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "Select Sprite" };
             var fields = new StackPanel { Spacing = 5 };
             var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
             var mode = new ComboBox { ItemsSource = new[] { "Sprite Editor", "Custom Outline" }, SelectedIndex = 0 };
-            var generateOutline = new Button { Content = "Generate", IsVisible = false };
+            var generateOutline = new Button { Content = "Generate Outline", IsVisible = false };
             SpriteRegion whole = WholeRegion();
             SpriteRegion[] activeRegions = settings.regions;
             var slice = new ComboBox
             {
-                ItemsSource = new[] { "Manual", "Grid by Cell Size", "Grid by Count", "Automatic" },
+                ItemsSource = new[] { "Automatic", "Grid by Cell Size", "Grid by Count" },
+                HorizontalAlignment = HorizontalAlignment.Stretch,
                 SelectedIndex = 0
             };
-            var horizontal = new NumericUpDown { Minimum = 1, Maximum = image.PixelSize.Width, Value = Math.Min(32, image.PixelSize.Width), Width = 95 };
-            var vertical = new NumericUpDown { Minimum = 1, Maximum = image.PixelSize.Height, Value = Math.Min(32, image.PixelSize.Height), Width = 95 };
-            var generate = new Button { Content = "Slice", IsEnabled = writable };
-            var manual = new Button { Content = "Add Region", IsEnabled = writable };
-            var delete = new Button { Content = "Delete", IsEnabled = writable };
-            var apply = new Button { Content = "Apply", IsEnabled = writable };
-            var revert = new Button { Content = "Revert", IsEnabled = writable };
-            var grid = new Grid
+            var horizontal = new NumericUpDown { Minimum = 1, Maximum = image.PixelSize.Width };
+            var vertical = new NumericUpDown { Minimum = 1, Maximum = image.PixelSize.Height };
+            var horizontalLabel = new TextBlock();
+            var verticalLabel = new TextBlock();
+            var dimensions = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 8 };
+            var verticalField = new StackPanel { Spacing = 4, Children = { verticalLabel, vertical } };
+            dimensions.Children.Add(new StackPanel { Spacing = 4, Children = { horizontalLabel, horizontal } });
+            Grid.SetColumn(verticalField, 1);
+            dimensions.Children.Add(verticalField);
+            var generate = new Button { Content = "Slice", IsEnabled = writable, HorizontalAlignment = HorizontalAlignment.Right };
+            var sliceFeedback = new TextBlock { TextWrapping = TextWrapping.Wrap, IsVisible = false };
+            var sliceOptions = new Flyout
             {
-                ColumnDefinitions = new ColumnDefinitions("*,270"),
-                RowDefinitions = new RowDefinitions("Auto,*"),
-                Height = 550
+                Placement = PlacementMode.BottomEdgeAlignedLeft,
+                Content = new StackPanel
+                {
+                    Width = 250,
+                    Spacing = 8,
+                    Children =
+                    {
+                        AvaloniaInspectorControls.CreateRow<Control>("Type", slice),
+                        dimensions,
+                        sliceFeedback,
+                        generate
+                    }
+                }
             };
-            var toolbar = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8) };
-            toolbar.Children.Add(mode);
-            toolbar.Children.Add(slice);
-            toolbar.Children.Add(horizontal);
-            toolbar.Children.Add(vertical);
-            toolbar.Children.Add(generate);
-            toolbar.Children.Add(manual);
-            toolbar.Children.Add(delete);
-            toolbar.Children.Add(generateOutline);
-            toolbar.Children.Add(revert);
-            toolbar.Children.Add(apply);
-            Grid.SetColumnSpan(toolbar, 2);
-            grid.Children.Add(toolbar);
-            Grid.SetRow(canvas, 1);
-            grid.Children.Add(canvas);
-            var details = new StackPanel { Spacing = 6, Margin = new Thickness(8), Children = { list, fields, status } };
-            var sidebar = new ScrollViewer { Content = details };
-            Grid.SetColumn(sidebar, 1);
-            Grid.SetRow(sidebar, 1);
-            grid.Children.Add(sidebar);
+            var sliceButton = new Button { Content = "Slice", IsEnabled = writable, Flyout = sliceOptions };
+            var manual = new Button { Content = "Add Region", IsEnabled = writable };
+            var delete = new Button { Content = "Delete Region" };
+            var fit = new Button { Content = "Fit" };
+            var apply = new Button { Content = "Apply", IsEnabled = writable };
+            apply.Classes.Add("accent");
+            var revert = new Button { Content = "Revert", IsEnabled = writable };
+            var tools = new WrapPanel
+            {
+                ItemSpacing = 6,
+                LineSpacing = 4,
+                Children = { mode, sliceButton, manual, delete, generateOutline, fit }
+            };
+            var persistence = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { revert, apply } };
+            var toolbar = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+                ColumnSpacing = 8,
+                Margin = new Thickness(8),
+                Children = { tools, persistence }
+            };
+            Grid.SetColumn(persistence, 1);
 
+            var details = new StackPanel { Spacing = 6, Children = { list, fields } };
+            var regionInspector = new Border
+            {
+                CornerRadius = new CornerRadius(5),
+                BorderThickness = new Thickness(1),
+                Margin = new Thickness(10),
+                Padding = new Thickness(8),
+                MinWidth = 200,
+                MaxWidth = 280,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Child = new ScrollViewer { Content = details }
+            };
+            regionInspector[!Border.BackgroundProperty] = new DynamicResourceExtension("EditorPopupBrush");
+            regionInspector[!Border.BorderBrushProperty] = new DynamicResourceExtension("EditorControlBorderBrush");
+
+            var viewport = new Grid { RowDefinitions = new RowDefinitions("*,3*"), Children = { canvas, regionInspector } };
+            Grid.SetRowSpan(canvas, 2);
+            Grid.SetRow(regionInspector, 1);
+            var footer = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+                ColumnSpacing = 12,
+                Margin = new Thickness(8, 5),
+                Children =
+                {
+                    new TextBlock { Text = $"{image.PixelSize.Width} × {image.PixelSize.Height} px" },
+                    status
+                }
+            };
+            Grid.SetColumn(status, 1);
+            var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Children = { toolbar, viewport, footer } };
+            Grid.SetRow(viewport, 1);
+            Grid.SetRow(footer, 2);
+
+            UpdateSliceFields();
             RefreshRegions(settings.regions.FirstOrDefault()?.id ?? Guid.Empty);
             mode.SelectionChanged += (
                 _,
@@ -179,8 +244,7 @@ public sealed class SpriteEditorPanel : EditorContentPanel
                 bool outlineMode = mode.SelectedIndex == 1;
                 canvas.OutlineMode = outlineMode;
                 canvas.EditOutline = outlineMode && writable;
-                slice.IsVisible = horizontal.IsVisible = vertical.IsVisible = !outlineMode;
-                generate.IsVisible = manual.IsVisible = delete.IsVisible = !outlineMode;
+                sliceButton.IsVisible = manual.IsVisible = delete.IsVisible = !outlineMode;
                 generateOutline.IsVisible = outlineMode;
                 RefreshRegions(canvas.Selection?.id ?? Guid.Empty);
                 status.Text = string.Empty;
@@ -221,40 +285,38 @@ public sealed class SpriteEditorPanel : EditorContentPanel
             slice.SelectionChanged += (
                 _,
                 _
-            ) =>
-            {
-                horizontal.Value = slice.SelectedIndex == 2 ? 1 : Math.Min(32, image.PixelSize.Width);
-                vertical.Value = slice.SelectedIndex == 2 ? 1 : Math.Min(32, image.PixelSize.Height);
-            };
+            ) => UpdateSliceFields();
+            fit.Click += (
+                _,
+                _
+            ) => canvas.Fit();
             generate.Click += (
                 _,
                 _
             ) => m_submit(() =>
             {
-                if (slice.SelectedIndex == 0)
-                {
-                    status.Text = "Use Add Region and edit its pixel rectangle in the region inspector.";
-                    return;
-                }
                 int x = (int)(horizontal.Value ?? 1);
                 int y = (int)(vertical.Value ?? 1);
                 try
                 {
                     IEnumerable<RectInt> rectangles = slice.SelectedIndex switch
                     {
+                        1 => SpriteSlicing.GridBySize(image.PixelSize.Width, image.PixelSize.Height, x, y),
                         2 => SpriteSlicing.GridByCount(image.PixelSize.Width, image.PixelSize.Height, x, y),
-                        3 => Automatic(),
-                        _ => SpriteSlicing.GridBySize(image.PixelSize.Width, image.PixelSize.Height, x, y)
+                        _ => SpriteSlicing.Automatic(ReadSource())
                     };
                     settings.regions = SpriteSlicing.Reconcile(
                         rectangles, settings.regions, Path.GetFileNameWithoutExtension(path.localPath), settings.pivot
                     );
                     RefreshRegions(canvas.Selection?.id ?? settings.regions.FirstOrDefault()?.id ?? Guid.Empty);
+                    sliceOptions.Hide();
+                    sliceFeedback.IsVisible = false;
                     status.Text = string.Empty;
                 }
                 catch (InvalidDataException error)
                 {
-                    status.Text = error.Message;
+                    sliceFeedback.Text = error.Message;
+                    sliceFeedback.IsVisible = true;
                 }
             });
             manual.Click += (
@@ -327,7 +389,16 @@ public sealed class SpriteEditorPanel : EditorContentPanel
                 outlines = settings.singleOutlines
             };
 
-            RectInt[] Automatic() => SpriteSlicing.Automatic(ReadSource());
+            void UpdateSliceFields()
+            {
+                bool byCount = slice.SelectedIndex == 2;
+                dimensions.IsVisible = slice.SelectedIndex != 0;
+                horizontalLabel.Text = byCount ? "Columns" : "Width";
+                verticalLabel.Text = byCount ? "Rows" : "Height";
+                horizontal.Value = byCount ? 1 : Math.Min(32, image.PixelSize.Width);
+                vertical.Value = byCount ? 1 : Math.Min(32, image.PixelSize.Height);
+                sliceFeedback.IsVisible = false;
+            }
 
             byte[] ReadSource()
             {
@@ -354,6 +425,8 @@ public sealed class SpriteEditorPanel : EditorContentPanel
                 int index = list.SelectedIndex;
                 canvas.Selection = index >= 0 && index < activeRegions.Length ? activeRegions[index] : null;
                 canvas.ResetVertex();
+                regionInspector.IsVisible = canvas.Selection is not null;
+                delete.IsEnabled = writable && canvas.Selection is not null;
                 generateOutline.IsEnabled = writable && canvas.Selection is not null;
                 fields.Children.Clear();
                 if (canvas.Selection is not { } region)
@@ -447,6 +520,7 @@ public sealed class SpriteEditorPanel : EditorContentPanel
 
     private sealed class SpriteCanvas(Bitmap image) : Control
     {
+        private static readonly IBrush SURFACE = new SolidColorBrush(Avalonia.Media.Color.FromRgb(33, 35, 39));
         private static readonly IBrush DARK = new SolidColorBrush(Avalonia.Media.Color.FromRgb(42, 45, 50));
         private static readonly IBrush LIGHT = new SolidColorBrush(Avalonia.Media.Color.FromRgb(57, 60, 66));
         private static readonly Pen OUTLINE = new(Brushes.LightSkyBlue);
@@ -464,7 +538,9 @@ public sealed class SpriteEditorPanel : EditorContentPanel
         internal bool OutlineMode { get; set; }
         internal bool EditOutline { get; set; }
 
-        private double Scale => Math.Clamp(Math.Min(Bounds.Width / image.PixelSize.Width, Bounds.Height / image.PixelSize.Height), 0.01, 8) * m_zoom;
+        private double Scale => Math.Clamp(
+            Math.Min((Bounds.Width - 32) / image.PixelSize.Width, (Bounds.Height - 32) / image.PixelSize.Height), 0.01, 8
+        ) * m_zoom;
         private Point Origin => new Point((Bounds.Width - image.PixelSize.Width * Scale) / 2, (Bounds.Height - image.PixelSize.Height * Scale) / 2) + m_pan;
 
         internal void ResetVertex()
@@ -474,21 +550,33 @@ public sealed class SpriteEditorPanel : EditorContentPanel
             InvalidateVisual();
         }
 
+        internal void Fit()
+        {
+            m_zoom = 1;
+            m_pan = default;
+            InvalidateVisual();
+        }
+
         public override void Render(DrawingContext context)
         {
             using var clip = context.PushClip(new Rect(Bounds.Size));
-            context.FillRectangle(DARK, new Rect(Bounds.Size));
-            const int tile = 16;
-            for (int y = 0; y < Bounds.Height; y += tile)
-            {
-                for (int x = y % (tile * 2); x < Bounds.Width; x += tile * 2)
-                {
-                    context.FillRectangle(LIGHT, new Rect(x, y, tile, tile));
-                }
-            }
+            context.FillRectangle(SURFACE, new Rect(Bounds.Size));
             Point origin = Origin;
             double scale = Scale;
-            context.DrawImage(image, new Rect(origin, new Size(image.PixelSize.Width * scale, image.PixelSize.Height * scale)));
+            var textureBounds = new Rect(origin, new Size(image.PixelSize.Width * scale, image.PixelSize.Height * scale));
+            using (context.PushClip(textureBounds))
+            {
+                context.FillRectangle(DARK, textureBounds);
+                const int tile = 16;
+                for (int y = 0; y < Bounds.Height; y += tile)
+                {
+                    for (int x = y % (tile * 2); x < Bounds.Width; x += tile * 2)
+                    {
+                        context.FillRectangle(LIGHT, new Rect(x, y, tile, tile));
+                    }
+                }
+                context.DrawImage(image, textureBounds);
+            }
             foreach (SpriteRegion region in Regions)
             {
                 RectInt rect = region.rect;
