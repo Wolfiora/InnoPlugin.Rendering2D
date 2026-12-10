@@ -67,6 +67,7 @@ public abstract class SpriteReferencePropertyDrawer : EditorPropertyDrawer
             regionId = string.IsNullOrWhiteSpace(regionID) ? default : new SpriteRegionId(regionID)
         };
 
+        content.UsePropertySection();
         content.AddAssetReference<TextureAsset>(
             "Texture",
             textureToken,

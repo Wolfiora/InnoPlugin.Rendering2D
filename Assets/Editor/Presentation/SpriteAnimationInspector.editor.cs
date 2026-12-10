@@ -90,27 +90,29 @@ public sealed class SpriteAnimationInspector(
                 Rebuild();
             };
             layout.Row("Clip", clips);
-            layout.Button("Add Clip", () =>
+            var clipActions = new WrapPanel { ItemSpacing = 4, LineSpacing = 4 };
+            layout.Add(clipActions);
+            clipActions.Children.Add(layout.CreateButton("Add Clip", () =>
             {
                 string newID = Guid.NewGuid().ToString("N");
                 clipID = newID;
                 frame = 0;
                 Change("Add Clip", asset => asset.clips =
                     [..asset.clips, new SpriteAnimationClip2D { id = newID, name = "New Clip", loop = true, frames = [] }]);
-            });
+            }));
             if (!TryClip(out SpriteAnimationClip2D clip))
                 return;
 
             layout.Text("Name", clip.name, (asset, next) => EditClip(asset, current => current with { name = next }));
             layout.Toggle("Loop", clip.loop, (asset, next) => EditClip(asset, current => current with { loop = next }));
-            layout.Button("Delete Clip", () => Change("Delete Clip", asset =>
+            clipActions.Children.Add(layout.CreateButton("Delete Clip", () => Change("Delete Clip", asset =>
             {
                 asset.clips = asset.clips.Where(item => item.id != clipID).ToArray();
                 clipID = asset.clips.FirstOrDefault().id;
                 frame = 0;
-            }));
+            })));
             layout.Section("Timeline");
-            var playback = new WrapPanel { Orientation = Orientation.Horizontal };
+            var playback = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 4, LineSpacing = 4 };
             layout.Add(playback);
             PlaybackButton("Play / Pause", () => playing = !playing);
             PlaybackButton("Stop", () => { playing = false; time = 0; });
@@ -120,7 +122,7 @@ public sealed class SpriteAnimationInspector(
 
             if (document.context.modules.TryGet(out Rendering2DSpritePreviewModule? thumbnails))
             {
-                var previewRow = new WrapPanel();
+                var previewRow = new WrapPanel { ItemSpacing = 4, LineSpacing = 4 };
                 layout.Add(previewRow);
                 if (adjacent)
                     previewRow.Children.Add(thumbnails.CreateThumbnail(previews, controls, () => SpriteAt(-1), 72));

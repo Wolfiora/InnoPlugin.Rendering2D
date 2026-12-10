@@ -102,13 +102,19 @@ internal sealed class Rendering2DDocumentFields<TAsset>(
         string label,
         Action activate,
         bool mutates = true
+    ) => Add(CreateButton(label, activate, mutates));
+
+    internal Button CreateButton(
+        string label,
+        Action activate,
+        bool mutates = true
     ) {
         var control = new Button { Content = label, IsEnabled = !mutates || !document.isReadOnly };
         control.Click += (
             _,
             _
         ) => submit(activate);
-        Add(control);
+        return control;
     }
 
     internal void Edit(

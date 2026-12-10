@@ -26,7 +26,7 @@ public sealed class Rendering2DSpritePreviewModule : EditorModule
     ) {
         AvaloniaPreviewControl preview = controls.Create(previews);
         Control view = preview.GetView<Control>();
-        view.MaxWidth = size;
+        view.Width = size;
         view.Height = size;
         var state = new PreviewState(
             $"rendering2d/sprite/{++m_nextID}",
