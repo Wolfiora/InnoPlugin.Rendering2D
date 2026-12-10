@@ -1,7 +1,9 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Inno.Plugin.Rendering2D.Sprites;
 using InnoEditor.Assets;
 using InnoEditor.Interactions;
@@ -71,10 +73,13 @@ public sealed class AnimationDocuments : EditorModule
         {
             return;
         }
-        var change = new EditorHistoryChange(
-            HISTORY,
-            EditorHistoryPayload.FromBytes(JsonSerializer.SerializeToUtf8Bytes(new Snapshot(document.documentID, before, after)))
-        );
+        var snapshot = new JsonObject
+        {
+            ["document"] = document.documentID.ToString("D"),
+            ["before"] = before,
+            ["after"] = after
+        };
+        var change = new EditorHistoryChange(HISTORY, EditorHistoryPayload.FromBytes(Encoding.UTF8.GetBytes(snapshot.ToJsonString())));
         Install(documents, document, after);
         try
         {
@@ -573,6 +578,13 @@ public sealed class AnimationHistory : EditorHistoryHandler
     ) => documents.documents.FirstOrDefault(document => document.documentID == id && document.isProviderAvailable);
 
     private static AnimationDocuments.Snapshot Read(EditorHistoryChange change)
-        => JsonSerializer.Deserialize<AnimationDocuments.Snapshot>(change.payload.ReadBytes())
-           ?? throw new FormatException("Invalid animation history entry.");
+    {
+        using JsonDocument data = JsonDocument.Parse(change.payload.ReadBytes());
+        JsonElement root = data.RootElement;
+        return new AnimationDocuments.Snapshot(
+            root.GetProperty("document").GetGuid(),
+            root.GetProperty("before").GetString() ?? throw new FormatException("Missing animation history baseline."),
+            root.GetProperty("after").GetString() ?? throw new FormatException("Missing animation history edit.")
+        );
+    }
 }
