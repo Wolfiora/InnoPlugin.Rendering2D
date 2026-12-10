@@ -72,8 +72,9 @@ void Initialize(
             references
         )
     );
-    if (feature is "Core" or "Sprites")
+    if (feature is "Core" or "Sprites" or "Lighting")
     {
+        Directory.CreateDirectory(Path.Combine(assetsRoot, "Editor", "Authoring"));
         WriteDefinition(
             Path.Combine(assetsRoot, "Editor", "Authoring", feature + ".Authoring.iasmdef"),
             new ScriptAssemblyDefinitionAsset(
