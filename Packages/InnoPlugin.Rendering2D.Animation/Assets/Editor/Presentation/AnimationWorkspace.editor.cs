@@ -28,7 +28,6 @@ internal sealed class AnimationWorkspace : ScrollViewer, IDisposable
     private readonly ContentControl m_body = new();
     private SpriteClipPreview? m_preview;
     private EditorDocumentContext? m_document;
-    private AssetObject? m_source;
     private ulong? m_selectionVersion;
     private string? m_revision;
     private bool m_queued;
@@ -102,7 +101,6 @@ internal sealed class AnimationWorkspace : ScrollViewer, IDisposable
             && !m_context.documents.documents.Any(document => document.documentID == opened.documentID)
         ) {
             m_document = null;
-            m_source = null;
             m_preview?.Dispose();
             m_preview = null;
             m_body.Content = null;
@@ -113,12 +111,13 @@ internal sealed class AnimationWorkspace : ScrollViewer, IDisposable
             m_selectionVersion = snapshot.version;
             List<object> selected = [];
             snapshot.CopyTargets(m_context, selected);
-            AssetObject? asset = SelectionAsset(selected.LastOrDefault());
-            if (asset is { isMissing: false } && asset.assetPath.source == AssetSourceID.project
-                && (m_source is null || m_source.identity.persistentID != asset.identity.persistentID)
+            object? target = selected.LastOrDefault();
+            AssetObject? asset = SelectionAsset(target);
+            AssetPath path = target is AssetFileEntry file ? file.assetPath : asset?.assetPath ?? default;
+            if (asset is { isMissing: false } && path.source == AssetSourceID.project
+                && !string.IsNullOrWhiteSpace(path.localPath) && m_document?.assetID != asset.identity.persistentID
             ) {
-                m_document = m_context.documents.Open(asset.assetPath.ToString(), asset.identity.persistentID);
-                m_source = asset;
+                m_document = m_context.documents.Open(path.ToString(), asset.identity.persistentID);
                 m_revision = null;
                 m_playhead = 0;
                 m_selectedKey = Guid.Empty;
