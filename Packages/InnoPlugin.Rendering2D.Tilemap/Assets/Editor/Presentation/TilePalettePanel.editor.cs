@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -50,7 +52,7 @@ public sealed class TilePalettePanel : EditorContentPanel
         private readonly ComboBox m_operation;
         private readonly CheckBox m_edit = new() { Content = "Edit Palette" };
         private readonly CheckBox m_showGrid = new() { Content = "Grid", IsChecked = true };
-        private readonly Grid m_canvas = new() { ShowGridLines = true };
+        private readonly Grid m_canvas = new();
         private TilemapCell[]? m_cells;
         private int m_left;
         private int m_bottom;
@@ -96,7 +98,14 @@ public sealed class TilePalettePanel : EditorContentPanel
             m_showGrid.IsCheckedChanged += (
                 _,
                 _
-            ) => m_canvas.ShowGridLines = m_showGrid.IsChecked == true;
+            ) =>
+            {
+                Thickness border = m_showGrid.IsChecked == true ? new Thickness(1) : default;
+                foreach (Button button in m_buttons)
+                {
+                    button.BorderThickness = border;
+                }
+            };
 
             for (int y = 0; y < HEIGHT; y++)
             {
@@ -113,10 +122,16 @@ public sealed class TilePalettePanel : EditorContentPanel
                     {
                         Width = 44,
                         Height = 44,
+                        MinWidth = 0,
+                        MinHeight = 0,
                         Padding = new Thickness(2),
                         Margin = new Thickness(1),
+                        BorderThickness = new Thickness(1),
+                        HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                        VerticalContentAlignment = VerticalAlignment.Stretch,
                         Background = Brushes.Transparent
                     };
+                    button[!BorderBrushProperty] = new DynamicResourceExtension("EditorCanvasGridBrush");
                     button.Click += (
                         _,
                         _
@@ -272,7 +287,13 @@ public sealed class TilePalettePanel : EditorContentPanel
                 }
             }
 
-            var rect = new PixelRect(sprite.rect.left, bitmap.PixelSize.Height - sprite.rect.top, sprite.rect.width, sprite.rect.height);
+            var rect = new PixelRect(sprite.rect.x, sprite.rect.y, sprite.rect.width, sprite.rect.height);
+            if (
+                rect.X < 0 || rect.Y < 0 || rect.Width <= 0 || rect.Height <= 0
+                || rect.X > bitmap.PixelSize.Width - rect.Width || rect.Y > bitmap.PixelSize.Height - rect.Height
+            ) {
+                return new TextBlock { Text = sprite.name };
+            }
             return new Image { Source = new CroppedBitmap(bitmap, rect), Stretch = Stretch.Uniform };
         }
 
