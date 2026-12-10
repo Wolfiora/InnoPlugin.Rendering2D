@@ -7,6 +7,7 @@ using InnoEngine.Reflection;
 using InnoEngine.Rendering;
 using InnoEngine.Scene;
 using InnoEngine.Serialization;
+using InnoEngine.Settings;
 
 namespace Inno.Plugin.Rendering2D.Sprites;
 
@@ -125,6 +126,27 @@ public sealed class SpriteMask2D : GameBehavior
             Math.Clamp(alphaCutoff, 0, 1)
         );
         return true;
+    }
+
+    internal static SpriteDraw[] Collect(
+        GameScene scene,
+        Guid sortingLayer,
+        int orderInLayer
+    ) {
+        SortingLayerSettings layers = Settings.Get<SortingLayerSettings>(SortingLayerSettings.id);
+        var masks = new List<SpriteDraw>();
+        foreach (GameObject owner in scene.GetObjects())
+        {
+            foreach (SpriteMask2D mask in owner.GetComponents<SpriteMask2D>())
+            {
+                if (mask.isActiveAndEnabled && mask.Includes(layers, sortingLayer, orderInLayer)
+                    && mask.TryCollect(out SpriteDraw draw))
+                {
+                    masks.Add(draw);
+                }
+            }
+        }
+        return masks.ToArray();
     }
 
     internal static Action<RenderCommandEncoder>? Prepare(

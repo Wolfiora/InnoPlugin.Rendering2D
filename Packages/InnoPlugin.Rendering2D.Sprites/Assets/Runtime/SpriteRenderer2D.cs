@@ -8,7 +8,6 @@ using InnoEngine.Reflection;
 using InnoEngine.Rendering;
 using InnoEngine.Scene;
 using InnoEngine.Serialization;
-using InnoEngine.Settings;
 
 namespace Inno.Plugin.Rendering2D.Sprites;
 
@@ -158,7 +157,7 @@ public sealed class SpriteRenderer2D : GameBehavior, IDrawSource2D
         }
         bool masked = maskInteraction != SpriteMaskInteraction.None;
         SpriteMaskInteraction interaction = maskInteraction;
-        SpriteDraw[] masks = masked ? CollectMasks() : [];
+        SpriteDraw[] masks = masked ? SpriteMask2D.Collect(gameObject.scene, sortingLayer, orderInLayer) : [];
         if (masked && masks.Length == 0)
         {
             if (interaction == SpriteMaskInteraction.VisibleInside)
@@ -234,24 +233,6 @@ public sealed class SpriteRenderer2D : GameBehavior, IDrawSource2D
                 result.Add(new SpriteAxisSegment(from, to, u0, u1));
             }
         }
-    }
-
-    private SpriteDraw[] CollectMasks()
-    {
-        SortingLayerSettings layers = Settings.Get<SortingLayerSettings>(SortingLayerSettings.id);
-        var masks = new List<SpriteDraw>();
-        foreach (GameObject owner in gameObject.scene.GetObjects())
-        {
-            foreach (SpriteMask2D mask in owner.GetComponents<SpriteMask2D>())
-            {
-                if (mask.isActiveAndEnabled && mask.Includes(layers, sortingLayer, orderInLayer)
-                    && mask.TryCollect(out SpriteDraw draw))
-                {
-                    masks.Add(draw);
-                }
-            }
-        }
-        return masks.ToArray();
     }
 
     private readonly record struct SpriteAxisSegment(
