@@ -64,10 +64,17 @@ public sealed partial class SpritePreviewPipeline : RenderPipeline
             throw new InvalidOperationException("A preview requires an offscreen output.");
         RenderMaterialPass? material;
         PersistentTextureHandle spriteTexture = default;
+        ReadOnlyMemory<byte> instanceBytes = m_instanceBytes;
         bool thumbnail = context.request.data.TryGet(thumbnailChannel, out SpriteThumbnailRequest? sprite) && sprite is not null;
         if (thumbnail)
         {
-            if (!TryPrepareThumbnail(context, sprite!, out material, out spriteTexture))
+            if (!TryPrepareThumbnail(
+                context,
+                sprite!,
+                out material,
+                out spriteTexture,
+                out instanceBytes
+            ))
                 return;
         }
         else
@@ -92,11 +99,9 @@ public sealed partial class SpritePreviewPipeline : RenderPipeline
         var resources = context.resourceService;
         PersistentBufferHandle vertices = resources.AcquireBuffer(new(pipelineId + "/vertices"), 1, new(new(4, 8, RenderBufferUsage.Vertex), m_vertices), m_vertexBytes, "Preview quad vertices");
         PersistentBufferHandle indices = resources.AcquireBuffer(new(pipelineId + "/indices"), 1, new(new(6, 2, RenderBufferUsage.Index), indexFormat: RenderIndexFormat.UInt16), m_indices, "Preview quad indices");
-        PersistentBufferHandle instances = resources.AcquireBuffer(
-            new(pipelineId + "/instances"),
-            thumbnail ? m_thumbnailRevision : 1,
-            new(new(1, 80, RenderBufferUsage.Vertex), m_instances),
-            thumbnail ? m_thumbnailInstances : m_instanceBytes,
+        RenderBufferSlice instances = context.uploads.UploadBuffer(
+            new RenderBufferUploadDescriptor(m_instances.stride, RenderBufferUsage.Vertex, m_instances),
+            instanceBytes,
             "Preview Sprite instance"
         );
         PersistentTextureHandle white = Texture("white", [255, 255, 255, 255]);
@@ -133,7 +138,7 @@ public sealed partial class SpritePreviewPipeline : RenderPipeline
         }
         commands.BindVertexBuffer(data.vertices);
         commands.BindIndexBuffer(data.indices);
-        commands.BindInstanceBuffer(data.instances, 0, 1);
+        commands.BindInstanceBuffer(data.instances);
         commands.DrawIndexed(6);
     }
 
@@ -169,7 +174,7 @@ public sealed partial class SpritePreviewPipeline : RenderPipeline
         RenderMaterialPass material,
         PersistentBufferHandle vertices,
         PersistentBufferHandle indices,
-        PersistentBufferHandle instances,
+        RenderBufferSlice instances,
         PersistentTextureHandle sprite,
         PersistentTextureHandle white,
         PersistentTextureHandle black,

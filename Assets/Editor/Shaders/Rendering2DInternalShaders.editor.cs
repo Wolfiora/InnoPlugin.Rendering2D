@@ -176,7 +176,7 @@ public static class Rendering2DInternalShaders
             if (function.isMissing || function.identity.persistentID == Guid.Empty)
                 throw new ArgumentException("Choose an imported source function.", nameof(function));
             string prefix = stage.ToString();
-            GraphNodeRecord output = Node(prefix, ShaderGraphDocument.C_OUTPUT_DEFINITION_ID);
+            GraphNodeRecord output = Node(prefix, ShaderGraphDocument.OUTPUT_DEFINITION_ID);
             Set(output, "settings", new ShaderGraphStageSettings
             {
                 stage = stage,
@@ -228,7 +228,7 @@ public static class Rendering2DInternalShaders
             var definition = new ShaderDefinition(name, properties, authored?.keywords ?? [], passes.Select(pass => new ShaderPassDefinition(pass.name, ShaderProgramKind.Raster,
                 renderState: new() { cull = ShaderCullMode.None, depthCompare = ShaderCompareFunction.Always, depthWrite = false, blend = pass.blend, colorWriteMask = 15 })),
                 techniques: [new(new("default"), contract, passes.Select(pass => new ShaderTechniquePass(pass.role, pass.name)))]);
-            m_graph.SetMetadata(ShaderGraphDocument.C_DEFINITION_KEY, ShaderGraphDocument.Encode(serialization.Serialize(definition, references), serialization, references));
+            m_graph.SetMetadata(ShaderGraphDocument.DEFINITION_KEY, ShaderGraphDocument.Encode(serialization.Serialize(definition, references), serialization, references));
             Layout();
             GraphDocument result = m_graph;
             foreach (var pass in passes)
@@ -280,7 +280,7 @@ public static class Rendering2DInternalShaders
         private void Layout()
         {
             float lane = 60f;
-            foreach (GraphNodeRecord output in m_graph.nodes.Where(node => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
+            foreach (GraphNodeRecord output in m_graph.nodes.Where(node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
                          .OrderBy(node => ShaderGraphDocument.Read(node, "settings", new ShaderGraphStageSettings(), serialization, references).stage))
             {
                 GraphNodeRecord[] nodes = m_graph.nodes.Where(node => node.id == output.id

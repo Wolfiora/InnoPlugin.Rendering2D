@@ -1,10 +1,5 @@
 using System;
-using System.Linq;
 using InnoEditor.Assets;
-using InnoEditor.ImGui;
-using InnoEditor.Inspection;
-using InnoEditor.Inspection.ImGui;
-using InnoEditor.Rendering;
 using InnoEngine.Assets;
 
 namespace Inno.Plugin.Rendering2D;
@@ -36,63 +31,6 @@ internal sealed partial class Rendering2DAssetDocumentProvider
             m_bloomScatter = restored.bloomScatter;
             m_vignette = restored.vignette;
             m_pixelation = restored.pixelation;
-        }
-
-        internal override bool Draw(IEditorPreviewService previews)
-        {
-            ImGui.SeparatorText("Color and Tone");
-            bool changed = ImGui.InputFloat("Exposure", ref m_exposure);
-            changed |= ImGui.InputFloat("Contrast", ref m_contrast);
-            changed |= ImGui.InputFloat("Saturation", ref m_saturation);
-            changed |= ImGui.Checkbox("Tone Mapping", ref m_toneMapping);
-            ImGui.SeparatorText("Effects");
-            changed |= ImGui.InputFloat("Bloom Intensity", ref m_bloomIntensity);
-            changed |= ImGui.InputFloat("Bloom Threshold", ref m_bloomThreshold);
-            changed |= ImGui.InputInt("Bloom Levels", ref m_bloomLevels);
-            changed |= ImGui.SliderFloat("Bloom Scatter", ref m_bloomScatter, 0f, 1f);
-            changed |= ImGui.SliderFloat("Vignette", ref m_vignette, 0f, 1f);
-            changed |= ImGui.InputInt("Pixelation", ref m_pixelation);
-            return changed;
-        }
-
-        internal override void DrawInspector(
-            InspectionDrawContext context,
-            IEditorPreviewService previews,
-            IInspectionPropertyEditService edits,
-            bool readOnly
-        ) {
-            if (EditorUISession.current.widgets.SectionHeader("Color and Tone", "Exposure, contrast, saturation, and tone mapping shape the complete camera result."))
-            {
-                Property("exposure", "Exposure", () => m_exposure, value => m_exposure = value);
-                Property("contrast", "Contrast", () => m_contrast, value => m_contrast = value, minimum: 0.0001);
-                Property("saturation", "Saturation", () => m_saturation, value => m_saturation = value, minimum: 0);
-                Property("toneMapping", "Tone Mapping", () => m_toneMapping, value => m_toneMapping = value);
-            }
-
-            if (EditorUISession.current.widgets.SectionHeader("Bloom", "Bloom extracts bright pixels and spreads them through a bounded downsample pyramid."))
-            {
-                Property("bloomIntensity", "Intensity", () => m_bloomIntensity, value => m_bloomIntensity = value, minimum: 0);
-                Property("bloomThreshold", "Threshold", () => m_bloomThreshold, value => m_bloomThreshold = value, minimum: 0);
-                Property("bloomLevels", "Levels", () => m_bloomLevels, value => m_bloomLevels = value, minimum: 1, maximum: 8);
-                Property("bloomScatter", "Scatter", () => m_bloomScatter, value => m_bloomScatter = value, minimum: 0, maximum: 1);
-            }
-
-            if (EditorUISession.current.widgets.SectionHeader("Screen Effects", "These operations are evaluated after color and bloom composition."))
-            {
-                Property("vignette", "Vignette", () => m_vignette, value => m_vignette = value, minimum: 0, maximum: 1);
-                Property("pixelation", "Pixelation", () => m_pixelation, value => m_pixelation = value, minimum: 1);
-            }
-
-            void Property<T>(
-                string path,
-                string label,
-                Func<T> getter,
-                Action<T> setter,
-                double? minimum = null,
-                double? maximum = null
-            ) {
-                context.properties.DrawValue(context.editorContext, this, "post-process." + path, label, typeof(T), () => getter(), value => setter(value is T typed ? typed : throw new InvalidOperationException($"'{path}' received an incompatible value.")), edits, readOnly, minimum: minimum, maximum: maximum);
-            }
         }
 
         internal override bool Save(AssetPath path)

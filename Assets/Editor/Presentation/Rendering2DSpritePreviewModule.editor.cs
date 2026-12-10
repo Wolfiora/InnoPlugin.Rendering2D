@@ -1,95 +1,121 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Numerics;
-using InnoEditor.Core;
-using InnoEditor.ImGui;
+using Avalonia.Controls;
+using InnoEditor.Aavalonia;
+using InnoEditor.Interactions;
 using InnoEditor.Rendering;
 using InnoEngine.Rendering;
 
 namespace Inno.Plugin.Rendering2D;
+
 /// <summary>
-/// Owns bounded, generation-scoped sprite previews for visible 2D authoring controls.
+/// Owns generation-scoped sprite previews for mounted 2D authoring controls.
 /// </summary>
-/// <param name = "previews">
-/// Session-owned offscreen rendering and texture presentation service.
-/// </param>
 [EditorModule("rendering2d.sprite-previews", order: 390)]
-public sealed class Rendering2DSpritePreviewModule(IEditorPreviewService previews) : EditorModule
+public sealed class Rendering2DSpritePreviewModule : EditorModule
 {
-    private readonly Dictionary<string, PreviewState> m_states = new(StringComparer.Ordinal);
-    private long m_frame;
-    internal bool Draw(
-        SpriteReference2D sprite,
-        string owner,
-        float size,
-        bool showStatus = true
+    private readonly HashSet<PreviewState> m_mounted = [];
+    private ulong m_nextID;
+
+    internal Control CreateThumbnail(
+        IEditorPreviewService previews,
+        AvaloniaPreviewControls controls,
+        Func<SpriteReference2D> getSprite,
+        int size
     ) {
-        if (!sprite.isAssigned || sprite.texture is { isMissing: true } || sprite.atlas is { isMissing: true })
-            return false;
-        if (!m_states.TryGetValue(owner, out PreviewState? state))
-        {
-            if (m_states.Count >= 128)
-                return false;
-            m_states.Add(owner, state = new("rendering2d/sprite/" + owner));
-        }
+        AvaloniaPreviewControl preview = controls.Create(previews);
+        Control view = preview.GetView<Control>();
+        view.Width = size;
+        view.Height = size;
+        var state = new PreviewState(
+            $"rendering2d/sprite/{++m_nextID}",
+            previews,
+            preview,
+            getSprite,
+            view
+        );
 
-        state.frame = m_frame;
-        size = MathF.Max(1f, MathF.Min(size * EditorUISession.current.widgets.style.zoom, ImGui.GetContentRegionAvailable().X));
-        if (state.submittedFrame != m_frame)
+        view.AttachedToVisualTree += (
+            _,
+            _
+        ) => m_mounted.Add(state);
+        view.DetachedFromVisualTree += (
+            _,
+            _
+        ) =>
         {
-            var data = new RenderFrameData();
-            data.Set(SpritePreviewPipeline.thumbnailChannel, new SpriteThumbnailRequest(sprite));
-            int pixels = Math.Max(1, (int)MathF.Ceiling(size));
-            var composition = new EditorViewportComposition(state.id, pixels, pixels, RenderTextureFormat.RGBA8, [new EditorViewportLayer(state.id, state.pipeline, data, 0)]);
-            state.ready = previews.TryRender(composition, out state.handle);
-            state.submittedFrame = m_frame;
-        }
-
-        if (state.ready)
-            previews.Draw(state.handle, new Vector2(size));
-        else if (showStatus)
-            EditorUISession.current.widgets.Hint("Sprite preview preparing...");
-        return state.ready;
+            m_mounted.Remove(state);
+            Release(state);
+        };
+        return view;
     }
 
     /// <inheritdoc/>
     protected override void OnUpdate(EditorContext context)
     {
-        m_frame++;
-        foreach (string owner in m_states.Where(pair => pair.Value.frame < m_frame - 2).Select(pair => pair.Key).ToArray())
-            Release(owner);
+        int submitted = 0;
+        foreach (PreviewState state in m_mounted.ToArray())
+        {
+            SpriteReference2D sprite = state.getSprite();
+            if (!state.view.IsEffectivelyVisible || state.view.Bounds.Width < 1
+                || !sprite.isAssigned || sprite.texture is { isMissing: true } || sprite.atlas is { isMissing: true }
+                || submitted >= 128)
+            {
+                Release(state);
+                continue;
+            }
+
+            submitted++;
+            var composition = SpritePreviewPipeline.CreateThumbnail(
+                state.id,
+                state.pipeline,
+                sprite,
+                (int)Math.Ceiling(state.view.Bounds.Width)
+            );
+            state.submitted = true;
+            state.preview.handle = state.previews.TryRender(composition, out EditorPreviewHandle handle) ? handle : default;
+        }
     }
 
     /// <inheritdoc/>
     protected override void OnStop(EditorContext context) => ReleaseAll();
+
     /// <inheritdoc/>
     protected override void OnDispose() => ReleaseAll();
+
     private void ReleaseAll()
     {
-        foreach (string owner in m_states.Keys.ToArray())
-            Release(owner);
+        foreach (PreviewState state in m_mounted)
+            Release(state);
+        m_mounted.Clear();
     }
 
-    private void Release(string owner)
+    private static void Release(PreviewState state)
     {
-        PreviewState state = m_states[owner];
-        previews.ReleaseRendered(state.id);
-        m_states.Remove(owner);
+        if (!state.submitted)
+            return;
+        state.preview.handle = default;
+        state.previews.ReleaseRendered(state.id);
+        state.submitted = false;
     }
 
-    private sealed class PreviewState(string id)
-    {
+    private sealed class PreviewState(
+        string id,
+        IEditorPreviewService previews,
+        AvaloniaPreviewControl preview,
+        Func<SpriteReference2D> getSprite,
+        Control view
+    ) {
         internal readonly string id = id;
+        internal readonly IEditorPreviewService previews = previews;
+        internal readonly AvaloniaPreviewControl preview = preview;
+        internal readonly Func<SpriteReference2D> getSprite = getSprite;
+        internal readonly Control view = view;
         internal readonly RenderPipelineAsset pipeline = new()
         {
             pipelineTypeId = SpritePreviewPipeline.pipelineId
         };
-        internal long frame;
-        internal long submittedFrame = -1;
-        internal bool ready;
-        internal EditorPreviewHandle handle;
+        internal bool submitted;
     }
 }
-
-internal sealed record SpriteThumbnailRequest(SpriteReference2D sprite);

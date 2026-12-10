@@ -1,10 +1,6 @@
 using System;
 using System.Linq;
 using InnoEditor.Assets;
-using InnoEditor.ImGui;
-using InnoEditor.Inspection;
-using InnoEditor.Inspection.ImGui;
-using InnoEditor.Rendering;
 using InnoEngine.Assets;
 using InnoEngine.Rendering;
 
@@ -57,76 +53,6 @@ internal sealed partial class Rendering2DAssetDocumentProvider
             m_noiseStrength = restored.noiseStrength;
             m_sizeOverLifetime = Clone(restored.sizeOverLifetime);
             m_colorOverLifetime = Clone(restored.colorOverLifetime);
-        }
-
-        internal override bool Draw(IEditorPreviewService previews)
-        {
-            ImGui.SeparatorText("Emission");
-            bool changed = ImGui.InputInt("Maximum Particles", ref m_maximumParticles);
-            changed |= ImGui.InputFloat("Emission Rate", ref m_emissionRate);
-            ImGui.SeparatorText("Lifetime and Motion");
-            changed |= ImGui.InputFloat("Minimum Lifetime", ref m_minimumLifetime);
-            changed |= ImGui.InputFloat("Maximum Lifetime", ref m_maximumLifetime);
-            changed |= ImGui.InputFloat("Minimum Speed", ref m_minimumSpeed);
-            changed |= ImGui.InputFloat("Maximum Speed", ref m_maximumSpeed);
-            changed |= ImGui.InputFloat("Noise Strength", ref m_noiseStrength);
-            changed |= ImGui.InputFloat("Flipbook FPS", ref m_flipbookFramesPerSecond);
-            ImGui.Text($"Emitter: {m_shape}   Space: {m_simulationSpace}   Flipbook frames: {m_flipbookFrames.Length}");
-            return changed;
-        }
-
-        internal override void DrawInspector(
-            InspectionDrawContext context,
-            IEditorPreviewService previews,
-            IInspectionPropertyEditService edits,
-            bool readOnly
-        ) {
-            if (EditorUISession.current.widgets.SectionHeader("Rendering", "Sprite, flipbook, Material, blending, and sampling define particle appearance."))
-            {
-                Property("sprite", "Sprite", () => m_sprite, value => m_sprite = value);
-                Property("flipbookFrames", "Flipbook Frames", () => m_flipbookFrames, value => m_flipbookFrames = value ?? []);
-                Property("flipbookFramesPerSecond", "Flipbook FPS", () => m_flipbookFramesPerSecond, value => m_flipbookFramesPerSecond = value, minimum: 0);
-                Property<MaterialAsset?>("material", "Material", () => m_material, value => m_material = value);
-                Property("blendMode", "Blend Mode", () => m_blendMode, value => m_blendMode = value);
-                Property("sampling", "Sampling", () => m_sampling, value => m_sampling = value);
-            }
-
-            if (EditorUISession.current.widgets.SectionHeader("Emitter", "Emitter shape, capacity, rate, and simulation space define where particles begin."))
-            {
-                Property("shape", "Shape", () => m_shape, value => m_shape = value);
-                Property("simulationSpace", "Simulation Space", () => m_simulationSpace, value => m_simulationSpace = value);
-                Property("maximumParticles", "Maximum Particles", () => m_maximumParticles, value => m_maximumParticles = value, minimum: 1);
-                Property("emissionRate", "Emission Rate", () => m_emissionRate, value => m_emissionRate = value, minimum: 0);
-                Property("shapeSize", "Shape Size", () => m_shapeSize, value => m_shapeSize = value);
-                Property("coneAngle", "Cone Angle", () => m_coneAngle, value => m_coneAngle = value, minimum: 0, maximum: 360);
-            }
-
-            if (EditorUISession.current.widgets.SectionHeader("Lifetime and Motion", "Lifetime, speed, gravity, and noise define deterministic particle movement."))
-            {
-                Property("minimumLifetime", "Minimum Lifetime", () => m_minimumLifetime, value => m_minimumLifetime = value, minimum: 0.0001);
-                Property("maximumLifetime", "Maximum Lifetime", () => m_maximumLifetime, value => m_maximumLifetime = value, minimum: 0.0001);
-                Property("minimumSpeed", "Minimum Speed", () => m_minimumSpeed, value => m_minimumSpeed = value);
-                Property("maximumSpeed", "Maximum Speed", () => m_maximumSpeed, value => m_maximumSpeed = value);
-                Property("gravity", "Gravity", () => m_gravity, value => m_gravity = value);
-                Property("noiseStrength", "Noise Strength", () => m_noiseStrength, value => m_noiseStrength = value);
-            }
-
-            if (EditorUISession.current.widgets.SectionHeader("Over Lifetime", "Curves and gradients evolve particle size and color over normalized lifetime."))
-            {
-                Property("sizeOverLifetime", "Size", () => m_sizeOverLifetime, value => m_sizeOverLifetime = value);
-                Property("colorOverLifetime", "Color", () => m_colorOverLifetime, value => m_colorOverLifetime = value);
-            }
-
-            void Property<T>(
-                string path,
-                string label,
-                Func<T> getter,
-                Action<T> setter,
-                double? minimum = null,
-                double? maximum = null
-            ) {
-                context.properties.DrawValue(context.editorContext, this, "particle." + path, label, typeof(T), () => getter(), value => setter(value is T typed ? typed : value is null && default(T)is null ? default! : throw new InvalidOperationException($"'{path}' received an incompatible value.")), edits, readOnly, minimum: minimum, maximum: maximum);
-            }
         }
 
         internal override bool Save(AssetPath path)

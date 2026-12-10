@@ -1,97 +1,156 @@
-using InnoEditor.Core;
 using System;
-using InnoEditor.ImGui;
+using Avalonia.Controls;
+using InnoEditor.Aavalonia;
+using InnoEngine.Assets;
 
 namespace Inno.Plugin.Rendering2D;
-internal static class Rendering2DEditorFields
+
+internal sealed class Rendering2DDocumentFields<TAsset>(
+    Rendering2DDocumentView<TAsset> document,
+    Action<Action> submit
+) where TAsset : AssetObject
 {
-    internal static void ContinueActions(string nextLabel)
+    private StackPanel? m_section;
+
+    internal StackPanel fields { get; } = new() { Spacing = 6 };
+
+    internal void Section(string title)
     {
-        float right = ImGui.GetCursorScreenPosition().X + ImGui.GetContentRegionAvailable().X;
-        float required = ImGui.MeasureText(nextLabel).X + 28f * EditorUISession.current.widgets.style.zoom;
-        if (ImGui.GetItemMaximum().X + required < right)
-            ImGui.SameLine();
+        var section = new StackPanel { Spacing = 4 };
+        fields.Children.Add(AvaloniaInspectorControls.CreateSection<Control>(title, section));
+        m_section = section;
     }
 
-    internal static bool Float(
-        string label,
-        ref float value,
-        float minimum = float.MinValue,
-        float maximum = float.MaxValue
-    ) {
-        float edited = value;
-        bool changed = false;
-        EditorUISession.current.widgets.PropertyRow(label, label, () => changed = ImGui.InputFloat("##value", ref edited));
-        if (!changed || !float.IsFinite(edited))
-            return false;
-        value = Math.Clamp(edited, minimum, maximum);
-        return true;
-    }
+    internal void Add(Control control) => (m_section ?? fields).Children.Add(control);
 
-    internal static bool Integer(
+    internal void Label(string text) => Add(new TextBlock
+    {
+        Text = text,
+        TextWrapping = Avalonia.Media.TextWrapping.Wrap
+    });
+
+    internal void Float(
         string label,
-        ref int value,
+        float value,
+        Action<TAsset, float> update,
+        decimal minimum = -1000000000m,
+        decimal maximum = 1000000000m
+    ) => Number(label, (decimal)value, minimum, maximum, 0.05m, next => Edit(label, asset => update(asset, (float)next)));
+
+    internal void Integer(
+        string label,
+        int value,
+        Action<TAsset, int> update,
         int minimum = int.MinValue,
         int maximum = int.MaxValue
+    ) => Number(label, value, minimum, maximum, 1, next => Edit(label, asset => update(asset, (int)next)));
+
+    internal void Toggle(
+        string label,
+        bool value,
+        Action<TAsset, bool> update
     ) {
-        int edited = value;
-        bool changed = false;
-        EditorUISession.current.widgets.PropertyRow(label, label, () => changed = ImGui.InputInt("##value", ref edited));
-        if (changed)
-            value = Math.Clamp(edited, minimum, maximum);
-        return changed;
+        var control = new CheckBox { IsChecked = value, IsEnabled = !document.isReadOnly };
+        control.IsCheckedChanged += (
+            _,
+            _
+        ) => Edit(label, asset => update(asset, control.IsChecked == true));
+        Row(label, control);
     }
 
-    internal static bool Text(
+    internal void Text(
         string label,
-        ref string value
+        string? value,
+        Action<TAsset, string> update
     ) {
-        string edited = value;
-        bool changed = false;
-        EditorUISession.current.widgets.PropertyRow(label, label, () => changed = ImGui.InputText("##value", ref edited, 512));
-        value = edited;
-        return changed;
-    }
-
-    internal static bool Toggle(
-        string label,
-        ref bool value
-    ) {
-        bool edited = value;
-        bool changed = false;
-        EditorUISession.current.widgets.PropertyRow(label, label, () => changed = ImGui.Checkbox("##value", ref edited));
-        value = edited;
-        return changed;
-    }
-
-    internal static bool Choice<T>(
-        string label,
-        ref T value
-    )
-        where T : struct, Enum
-    {
-        T edited = value;
-        bool changed = false;
-        EditorUISession.current.widgets.PropertyRow(label, label, () =>
+        var control = new TextBox { Text = value ?? "", IsReadOnly = document.isReadOnly };
+        control.LostFocus += (
+            _,
+            _
+        ) =>
         {
-            if (!EditorUISession.current.widgets.BeginBoundedCombo("##value", EditorDisplayNames.Nicify(edited.ToString())))
-                return;
-            try
-            {
-                foreach (T item in Enum.GetValues<T>())
-                {
-                    if (!ImGui.Selectable(EditorDisplayNames.Nicify(item.ToString()), item.Equals(edited)))
-                        continue;
-                    edited = item;
-                    changed = true;
-                }
-            }
-            finally
-            {
-                EditorUISession.current.widgets.EndBoundedCombo();
-            }
-        });
-        value = edited;
-        return changed;
+            string next = control.Text ?? "";
+            if (next != value)
+                Edit(label, asset => update(asset, next));
+        };
+        Row(label, control);
+    }
+
+    internal void Choice<TChoice>(
+        string label,
+        TChoice value,
+        Action<TAsset, TChoice> update
+    ) where TChoice : struct, Enum {
+        var control = new ComboBox
+        {
+            ItemsSource = Enum.GetValues<TChoice>(),
+            SelectedItem = value,
+            IsEnabled = !document.isReadOnly
+        };
+        control.SelectionChanged += (
+            _,
+            _
+        ) =>
+        {
+            if (control.SelectedItem is TChoice next)
+                Edit(label, asset => update(asset, next));
+        };
+        Row(label, control);
+    }
+
+    internal void Button(
+        string label,
+        Action activate,
+        bool mutates = true
+    ) => Add(CreateButton(label, activate, mutates));
+
+    internal Button CreateButton(
+        string label,
+        Action activate,
+        bool mutates = true
+    ) {
+        var control = new Button { Content = label, IsEnabled = !mutates || !document.isReadOnly };
+        control.Click += (
+            _,
+            _
+        ) => submit(activate);
+        return control;
+    }
+
+    internal void Edit(
+        string label,
+        Action<TAsset> update
+    ) => submit(() => document.Edit("Edit " + label, update, label));
+
+    internal void Row(
+        string label,
+        Control control
+    ) => Add(AvaloniaInspectorControls.CreateRow(label, control));
+
+    private void Number(
+        string label,
+        decimal value,
+        decimal minimum,
+        decimal maximum,
+        decimal increment,
+        Action<decimal> update
+    ) {
+        var control = new NumericUpDown
+        {
+            Value = Math.Clamp(value, minimum, maximum),
+            Minimum = minimum,
+            Maximum = maximum,
+            Increment = increment,
+            IsReadOnly = document.isReadOnly
+        };
+        control.ValueChanged += (
+            _,
+            args
+        ) =>
+        {
+            if (args.NewValue is decimal next)
+                update(next);
+        };
+        Row(label, control);
     }
 }

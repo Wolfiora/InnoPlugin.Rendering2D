@@ -122,6 +122,14 @@ if ($validationText -match "BGFX FATAL|Unhandled exception|Teardown failure|Micr
     throw "Rendering2D $Backend validation reported an import, backend, reference, or teardown failure."
 }
 
+Invoke-Checked "Rendering2D Editor-host presentation build" {
+    & $DotNet build (Join-Path $projectRoot "Inno.Rendering2D.Editor.Presentation.csproj") `
+        -p:NuGetAudit=false `
+        --disable-build-servers `
+        -m:1 `
+        -warnaserror
+}
+
 Push-Location $engineRootPath
 try {
     Invoke-Checked "Project compiler build" {
@@ -142,14 +150,6 @@ finally {
 Invoke-Checked "Rendering2D script compilation and IDE generation" {
     & $DotNet $compilerAssembly scripts --engine-root $engineRootPath `
         --dotnet $DotNet --project $projectRoot --output (Join-Path $projectRoot 'Library/Validation/Scripts') --ide
-}
-
-Invoke-Checked "Rendering2D generated script build" {
-    & $DotNet build (Join-Path $projectRoot "Inno.EditorScripts.csproj") `
-        -p:NuGetAudit=false `
-        --disable-build-servers `
-        -m:1 `
-        -warnaserror
 }
 
 Invoke-Checked "Rendering2D authoring contract tests" {
