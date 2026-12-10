@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Reference Include="$(Rendering2DEngineAssemblies)/Inno.Core.Mathematics.dll" />
     <Reference Include="$(Rendering2DEngineAssemblies)/Inno.Core.Serialization.dll" />
     <Reference Include="$(Rendering2DScriptOutput)/Inno.Rendering2D.Core.Runtime.dll" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />

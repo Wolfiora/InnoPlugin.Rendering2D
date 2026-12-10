@@ -39,7 +39,8 @@ public static class OutputRouting2D
     }
 
     /// <summary>
-    /// Creates an orthographic view looking along the supplied orientation's forward axis.
+    /// Creates an orthographic view looking along the supplied orientation's forward axis,
+    /// including sprites on the camera plane.
     /// </summary>
     public static View2D CreateView(
         Vector3 position,
@@ -53,6 +54,6 @@ public static class OutputRouting2D
             position + Vector3.Transform(Vector3.FORWARD, rotation),
             Vector3.Transform(Vector3.UP, rotation)
         ),
-        Matrix.CreateOrthographic(2f * halfHeight * aspect, 2f * halfHeight, 0.01f, 10000f)
+        Matrix.CreateOrthographic(2f * halfHeight * aspect, 2f * halfHeight, 0f, 10000f)
     );
 }

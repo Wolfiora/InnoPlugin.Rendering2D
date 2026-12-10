@@ -7,6 +7,7 @@ namespace Inno.Plugin.Rendering2D.Sprites;
 /// <summary>
 /// Defines the editable part of a source texture addressed by a sprite reference.
 /// </summary>
+[GenerateSerializationConverter]
 public sealed class SpriteRegion : ISerializable
 {
     /// <summary>

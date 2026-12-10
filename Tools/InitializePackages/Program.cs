@@ -81,14 +81,21 @@ void Initialize(
             )
         );
     }
-    if (feature == "Core")
+    if (feature is "Core" or "Sprites")
     {
         WriteDefinition(
-            Path.Combine(assetsRoot, "Editor", "Presentation", "Core.Presentation.iasmdef"),
+            Path.Combine(assetsRoot, "Editor", "Presentation", feature + ".Presentation.iasmdef"),
             new ScriptAssemblyDefinitionAsset(
-                "Inno.Rendering2D.Core.Editor.Presentation",
+                "Inno.Rendering2D." + feature + ".Editor.Presentation",
                 ScriptAssemblyScope.Editor,
-                ["Inno.Rendering2D.Core.Runtime"],
+                feature == "Core"
+                    ? ["Inno.Rendering2D.Core.Runtime"]
+                    :
+                    [
+                        "Inno.Rendering2D.Sprites.Runtime",
+                        "Inno.Rendering2D.Sprites.Editor.Authoring",
+                        "Inno.Rendering2D.Core.Editor.Presentation"
+                    ],
                 editorPresentation: true
             )
         );

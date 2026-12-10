@@ -13,10 +13,13 @@ namespace Inno.Plugin.Rendering2D.Core;
 /// Provides orthographic XY navigation and selection in the Scene viewport.
 /// </summary>
 [EditorSceneMode(ID, "2D")]
-public sealed class Scene2DMode : IEditorSceneMode
+public sealed class Scene2DMode : IEditorSceneMode, IEditorSceneModeAffinity
 {
     internal const string ID = "inno.rendering2d.core.scene";
     internal static readonly Dictionary<string, Session> sessions = new(StringComparer.Ordinal);
+
+    /// <inheritdoc/>
+    public int Rate(EditorSceneModeAffinityContext context) => context.Contains<Camera2D>() ? 1 : 0;
 
     /// <inheritdoc/>
     public IEditorSceneModeSession Open(EditorSceneModeContext context) => new Session(context);

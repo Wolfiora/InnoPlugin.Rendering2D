@@ -36,5 +36,15 @@ public readonly record struct DrawItem2D(
     Guid layer,
     int orderInLayer,
     Vector3 sortPoint,
-    Action<RenderCommandEncoder> encode
-);
+    Action<RenderCommandEncoder>? encode
+) {
+    /// <summary>
+    /// Gets or initializes the optional frame preparation step for resource-backed draws.
+    /// </summary>
+    public Func<RenderPipelineContext, Action<RenderCommandEncoder>?>? prepare { get; init; }
+
+    /// <summary>
+    /// Gets or initializes whether this item needs a fresh stencil attachment.
+    /// </summary>
+    public bool requiresStencil { get; init; }
+}

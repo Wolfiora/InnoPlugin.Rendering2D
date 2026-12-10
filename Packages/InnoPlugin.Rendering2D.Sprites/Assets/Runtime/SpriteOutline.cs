@@ -6,6 +6,7 @@ namespace Inno.Plugin.Rendering2D.Sprites;
 /// <summary>
 /// Stores one closed polygon of a custom sprite render outline.
 /// </summary>
+[GenerateSerializationConverter]
 public sealed class SpriteOutline : ISerializable
 {
     /// <summary>

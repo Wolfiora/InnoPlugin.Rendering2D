@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using InnoEngine.Mathematics;
 using InnoEngine.References;
 using InnoEngine.Rendering;
@@ -32,7 +34,7 @@ public sealed class RenderPipeline2D : RenderPipeline
         Color background
     ) {
         var data = new RenderFrameData();
-        data.Set(CHANNEL, new Frame(SortingResolver.Collect(content, view), background));
+        data.Set(CHANNEL, new Frame(SortingResolver.Collect(content, view), view, background));
         return data;
     }
 
@@ -47,11 +49,58 @@ public sealed class RenderPipeline2D : RenderPipeline
         }
         RenderViewport viewport = context.request.viewport;
         Color color = frame.background;
-        context.graph
+        var draws = new List<Action<RenderCommandEncoder>>(frame.items.Length);
+        var view = new float[16];
+        var projection = new float[16];
+        frame.view.view.CopyToColumnMajor(view);
+        frame.view.projection.CopyToColumnMajor(projection);
+        bool clear = !context.preservePresentationTarget;
+        RenderTextureHandle stencil = default;
+        foreach (DrawItem2D item in frame.items)
+        {
+            if ((item.prepare is null ? item.encode : item.prepare(context)) is { } draw)
+            {
+                if (!item.requiresStencil)
+                {
+                    draws.Add(draw);
+                    continue;
+                }
+                if (draws.Count > 0)
+                {
+                    AddPass(draws.ToArray(), default);
+                    draws.Clear();
+                }
+                if (!stencil.isValid)
+                {
+                    RenderTextureDescriptor? output = context.request.target.texture?.descriptor;
+                    stencil = context.graph.CreateTexture(
+                        "2D Scene Stencil",
+                        new RenderTextureDescriptor(
+                            output?.width ?? viewport.x + viewport.width,
+                            output?.height ?? viewport.y + viewport.height,
+                            RenderTextureFormat.Depth24Stencil8,
+                            RenderTextureUsage.DepthStencilAttachment,
+                            sampleCount: output?.sampleCount ?? 1
+                        )
+                    );
+                }
+                AddPass([draw], stencil);
+            }
+        }
+        if (clear || draws.Count > 0)
+        {
+            AddPass(draws.ToArray(), default);
+        }
+
+        void AddPass(
+            Action<RenderCommandEncoder>[] pending,
+            RenderTextureHandle depth
+        ) {
+            RasterPassBuilder pass = context.graph
             .AddRasterPass(
                 "2D Scene",
                 PHASE,
-                (frame.items, viewport),
+                (draws: pending, viewport),
                 static (
                     data,
                     pass
@@ -60,22 +109,30 @@ public sealed class RenderPipeline2D : RenderPipeline
                     RenderCommandEncoder commands = pass.commands;
                     RenderViewport area = data.viewport;
                     commands.SetViewport(area.x, area.y, area.width, area.height);
-                    foreach (DrawItem2D item in data.items)
+                    foreach (Action<RenderCommandEncoder> draw in data.draws)
                     {
-                        item.encode(commands);
+                        draw(commands);
                     }
                 }
             )
+            .SetViewTransform(view, projection)
             .UseColorAttachment(
                 context.outputTexture,
                 0,
-                context.preservePresentationTarget ? RenderLoadAction.Load : RenderLoadAction.Clear,
+                clear ? RenderLoadAction.Clear : RenderLoadAction.Load,
                 clearColor: new RenderClearColor(color.r, color.g, color.b, color.a)
             );
+            if (depth.isValid)
+            {
+                pass.UseDepthAttachment(depth, RenderLoadAction.Clear, RenderStoreAction.Discard, clearStencil: 0);
+            }
+            clear = false;
+        }
     }
 
     private sealed record Frame(
         DrawItem2D[] items,
+        View2D view,
         Color background
     );
 }
