@@ -141,8 +141,7 @@ internal sealed class Rendering2DDocumentFields<TAsset>(
             Minimum = minimum,
             Maximum = maximum,
             Increment = increment,
-            IsReadOnly = document.isReadOnly,
-            ShowButtonSpinner = !document.isReadOnly
+            IsReadOnly = document.isReadOnly
         };
         control.ValueChanged += (
             _,

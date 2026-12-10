@@ -1,5 +1,6 @@
 using System;
 using Avalonia.Controls;
+using InnoEditor.Aavalonia;
 using InnoEditor.Assets;
 using InnoEditor.Interactions;
 using InnoEngine.Assets;
@@ -25,15 +26,18 @@ public abstract class Rendering2DDocumentInspector<TAsset> : EditorInspector whe
         var document = new Rendering2DDocumentView<TAsset>(context, target, path);
         if (document.Read() is not { } value)
         {
-            content.AddLabel("Asset not available.");
+            content.AddView<Control>(_ => AvaloniaInspectorControls.CreateHelpBox<Control>("Asset not available."));
             return;
         }
 
-        content.AddLabel(document.isReadOnly
+        string guidance = document.isReadOnly
             ? "Installed Plugin asset · copy to the project to edit"
-            : "Save publishes draft changes to the source.");
+            : "Save publishes draft changes to the source.";
+        content.AddView<Control>(_ => AvaloniaInspectorControls.CreateHelpBox<Control>(guidance));
         if (document.saveError is { } error)
-            content.AddLabel("Cannot save: " + error);
+        {
+            content.AddView<Control>(_ => AvaloniaInspectorControls.CreateHelpBox<Control>("Cannot save: " + error));
+        }
         AddReferences(content, document, value);
         content.AddView<Control>(submit => CreateView(document, value, submit));
     }
