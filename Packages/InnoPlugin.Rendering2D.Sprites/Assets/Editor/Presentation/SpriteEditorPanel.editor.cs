@@ -135,10 +135,10 @@ public sealed class SpriteEditorPanel : EditorContentPanel
             AssetImportSettingsSnapshot snapshot = EditorAssets.GetChildSettings(path, SpriteChildContributor.ID);
             SpriteTextureSettings settings = snapshot.value as SpriteTextureSettings ?? new SpriteTextureSettings();
             bool writable = path.source == AssetSourceID.project;
-            var canvas = new SpriteCanvas(image) { Focusable = true };
+            var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
+            var canvas = new SpriteCanvas(image) { Focusable = true, OutlineEdited = MarkEdited };
             var list = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "Select Sprite" };
             var fields = new StackPanel { Spacing = 5 };
-            var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
             var mode = new ComboBox { ItemsSource = new[] { "Sprite Editor", "Custom Outline" }, SelectedIndex = 0 };
             var generateOutline = new Button { Content = "Generate Outline", IsVisible = false };
             SpriteRegion whole = WholeRegion();
@@ -259,7 +259,7 @@ public sealed class SpriteEditorPanel : EditorContentPanel
                 {
                     region.outlines = SpriteSlicing.GenerateOutlines(ReadSource(), region.rect);
                     canvas.ResetVertex();
-                    status.Text = region.outlines.Length == 0 ? "This Sprite has no opaque pixels." : string.Empty;
+                    status.Text = region.outlines.Length == 0 ? "This Sprite has no opaque pixels." : "Unapplied changes.";
                 }
                 catch (InvalidDataException error)
                 {
@@ -311,7 +311,7 @@ public sealed class SpriteEditorPanel : EditorContentPanel
                     RefreshRegions(canvas.Selection?.id ?? settings.regions.FirstOrDefault()?.id ?? Guid.Empty);
                     sliceOptions.Hide();
                     sliceFeedback.IsVisible = false;
-                    status.Text = string.Empty;
+                    MarkEdited();
                 }
                 catch (InvalidDataException error)
                 {
@@ -332,6 +332,7 @@ public sealed class SpriteEditorPanel : EditorContentPanel
                 };
                 settings.regions = [..settings.regions, region];
                 RefreshRegions(region.id);
+                MarkEdited();
             };
             delete.Click += (
                 _,
@@ -342,6 +343,7 @@ public sealed class SpriteEditorPanel : EditorContentPanel
                 {
                     settings.regions = settings.regions.Where(item => item.id != region.id).ToArray();
                     RefreshRegions(settings.regions.FirstOrDefault()?.id ?? Guid.Empty);
+                    MarkEdited();
                 }
             };
             apply.Click += (
@@ -380,6 +382,8 @@ public sealed class SpriteEditorPanel : EditorContentPanel
                 status.Text = string.Empty;
             });
             return grid;
+
+            void MarkEdited() => status.Text = "Unapplied changes.";
 
             SpriteRegion WholeRegion() => new()
             {
@@ -452,6 +456,7 @@ public sealed class SpriteEditorPanel : EditorContentPanel
                     {
                         region.name = name.Text;
                         RefreshRegions(region.id);
+                        MarkEdited();
                     }
                 };
                 fields.Children.Add(AvaloniaInspectorControls.CreateRow<Control>("Name", name));
@@ -501,6 +506,7 @@ public sealed class SpriteEditorPanel : EditorContentPanel
                     if (change.NewValue is { } number)
                     {
                         edit(number);
+                        MarkEdited();
                         canvas.InvalidateVisual();
                     }
                 };
@@ -535,6 +541,7 @@ public sealed class SpriteEditorPanel : EditorContentPanel
         internal SpriteRegion[] Regions { get; set; } = [];
         internal SpriteRegion? Selection { get; set; }
         internal Action<Point>? Pick { get; set; }
+        internal Action? OutlineEdited { get; set; }
         internal bool OutlineMode { get; set; }
         internal bool EditOutline { get; set; }
 
@@ -646,8 +653,13 @@ public sealed class SpriteEditorPanel : EditorContentPanel
         {
             if (m_dragVertex && Selection is { } region && m_vertex is { } vertex)
             {
-                vertex.polygon.vertices[vertex.index] = ToRegion(region, args.GetPosition(this));
-                InvalidateVisual();
+                Vector2 position = ToRegion(region, args.GetPosition(this));
+                if (vertex.polygon.vertices[vertex.index] != position)
+                {
+                    vertex.polygon.vertices[vertex.index] = position;
+                    OutlineEdited?.Invoke();
+                    InvalidateVisual();
+                }
             }
             else if (m_drag is { } previous)
             {
@@ -681,6 +693,7 @@ public sealed class SpriteEditorPanel : EditorContentPanel
             {
                 Vector2[] vertices = vertex.polygon.vertices;
                 vertex.polygon.vertices = [..vertices.AsSpan(0, vertex.index), ..vertices.AsSpan(vertex.index + 1)];
+                OutlineEdited?.Invoke();
                 ResetVertex();
                 args.Handled = true;
             }
@@ -759,6 +772,7 @@ public sealed class SpriteEditorPanel : EditorContentPanel
             vertex.polygon.vertices = [
                 ..vertices.AsSpan(0, vertex.index), ToRegion(region, projection), ..vertices.AsSpan(vertex.index)
             ];
+            OutlineEdited?.Invoke();
             return true;
         }
     }
