@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using Inno.Plugin.Rendering2D.Core;
 using InnoEngine.Assets;
 using InnoEngine.Mathematics;
 using InnoEngine.Rendering;
@@ -12,6 +14,14 @@ namespace Inno.Plugin.Rendering2D.Sprites;
 /// </summary>
 public sealed class SpriteDrawBatch
 {
+    private static readonly RenderBindingID[] SURFACE_CHANNELS =
+    [
+        SurfacePass2D.ColorChannel(0),
+        SurfacePass2D.ColorChannel(1),
+        SurfacePass2D.ColorChannel(2),
+        SurfacePass2D.ColorChannel(3)
+    ];
+
     private readonly List<SpriteDraw> m_sprites = [];
 
     /// <summary>
@@ -63,10 +73,13 @@ public sealed class SpriteDrawBatch
     }
 
     /// <summary>
-    /// Captures the batch and applicable masks as one Core draw preparation step.
+    /// Captures the batch, applicable masks and lighting inputs as one Core draw item.
     /// </summary>
     /// <param name="scene">
     /// The source scene that owns applicable masks.
+    /// </param>
+    /// <param name="id">
+    /// The stable draw identity.
     /// </param>
     /// <param name="layer">
     /// The stable sorting layer identity.
@@ -74,19 +87,34 @@ public sealed class SpriteDrawBatch
     /// <param name="order">
     /// The relative order in that sorting layer.
     /// </param>
+    /// <param name="sortPoint">
+    /// The world-space point used to sort the batch.
+    /// </param>
     /// <param name="interaction">
     /// The required mask coverage, if any.
     /// </param>
     /// <returns>
-    /// A frame-local preparer, or null if mask coverage excludes the batch.
+    /// A frame-local draw, or null if the batch is empty or has no required mask coverage.
     /// </returns>
-    public Func<RenderPipelineContext, Action<RenderCommandEncoder>?>? Capture(
+    public DrawItem2D? Capture(
         GameScene scene,
+        Guid id,
         Guid layer,
         int order,
+        Vector3 sortPoint,
+        SpriteMaskInteraction interaction
+    ) => Capture(m_sprites, scene, id, layer, order, sortPoint, interaction);
+
+    internal static DrawItem2D? Capture(
+        List<SpriteDraw> sprites,
+        GameScene scene,
+        Guid id,
+        Guid layer,
+        int order,
+        Vector3 sortPoint,
         SpriteMaskInteraction interaction
     ) {
-        if (m_sprites.Count == 0)
+        if (sprites.Count == 0)
         {
             return null;
         }
@@ -95,8 +123,32 @@ public sealed class SpriteDrawBatch
         {
             return null;
         }
-        SpriteDraw[] sprites = m_sprites.ToArray();
+        SpriteDraw[] captured = sprites.ToArray();
         SpriteMaskInteraction coverage = masks.Length == 0 ? SpriteMaskInteraction.None : interaction;
-        return context => SpriteMask2D.Prepare(context, sprites, masks, coverage);
+        return new DrawItem2D(id, layer, order, sortPoint, null)
+        {
+            requiresStencil = coverage != SpriteMaskInteraction.None,
+            surfaceInputs = captured.Any(static sprite => sprite.material is null) ? SURFACE_CHANNELS : null,
+            prepare = (
+                context,
+                inputs
+            ) => SpriteMask2D.Prepare(context, captured, masks, coverage, GetSurfaceChannels(inputs))
+        };
+    }
+
+    private static RenderTextureHandle[] GetSurfaceChannels(
+        IReadOnlyDictionary<RenderBindingID, RenderTextureHandle> inputs
+    ) {
+        if (inputs.Count == 0)
+        {
+            return [];
+        }
+
+        var result = new RenderTextureHandle[SURFACE_CHANNELS.Length];
+        for (int channel = 0; channel < result.Length; channel++)
+        {
+            inputs.TryGetValue(SURFACE_CHANNELS[channel], out result[channel]);
+        }
+        return result;
     }
 }

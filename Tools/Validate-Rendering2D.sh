@@ -85,16 +85,27 @@ if [[ "$mode" == "--rewrite" ]]; then
     fi
     grep -F "Plugin dependency 'rendering-2d-core' is not installed." "$dependency_log"
 
-    for feature in Core Sprites; do
-        package_project="$source_root/Packages/InnoPlugin.Rendering2D.$feature"
-        script_output="$temporary_directory/$feature"
+    for package in lighting tilemap animation; do
+        missing_sprites="$temporary_directory/MissingSprites-$package"
+        mkdir -p "$missing_sprites/Assets" "$missing_sprites/Plugins"
+        cp "$temporary_directory/Packages/rendering-2d-core.iplugin" \
+            "$temporary_directory/Packages/rendering-2d-$package.iplugin" "$missing_sprites/Plugins/"
+        dependency_log="$source_root/Logs/Rendering2D-rewrite-$package-missing-sprites.log"
         "$dotnet_command" "$compiler_assembly" "${scripts_options[@]}" \
-            --project "$package_project" --output "$script_output"
+            --project "$missing_sprites" --output "$missing_sprites/Scripts" >"$dependency_log" 2>&1 && {
+                echo "$package activated without its required Sprites package." >&2
+                exit 1
+            }
+        grep -F "Plugin dependency 'rendering-2d-sprites' is not installed." "$dependency_log"
+    done
+
+    for feature in Core Sprites Lighting Tilemap Animation; do
         "$dotnet_command" test "$source_root/Tests/Inno.Plugin.Rendering2D.$feature.Tests" \
             --configuration Release --disable-build-servers -m:1 -nr:false -p:UseSharedCompilation=false -warnaserror \
             --artifacts-path "$temporary_directory/Tests/$feature" \
             "-p:Rendering2DEngineAssemblies=$(dirname "$compiler_assembly")" \
-            "-p:Rendering2DScriptOutput=$script_output"
+            "-p:Rendering2DScriptOutput=$temporary_directory/InstalledScripts" \
+            "-p:Rendering2DSpritesOutput=$temporary_directory/InstalledScripts"
     done
     echo "Rendering2D rewrite package smoke passed. Log: $validation_log"
     exit 0

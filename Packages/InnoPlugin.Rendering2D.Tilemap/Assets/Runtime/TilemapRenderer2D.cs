@@ -126,17 +126,14 @@ public sealed class TilemapRenderer2D : GameBehavior, IDrawSource2D
                     return anchor + transform.TransformPoint(new Vector3(x, y, 0)) - transform.worldPosition;
                 }
             }
-            if (sprites.Capture(gameObject.scene, sortingLayer, orderInLayer, maskInteraction) is not { } prepare)
-            {
-                continue;
-            }
             GridCell address = group.First().address;
             Vector3 sortPoint = transform.TransformPoint(grid.CellToLocal(address, map.tileAnchor));
-            draws.Add(new DrawItem2D(Identity(group.Key), sortingLayer, orderInLayer, sortPoint, null)
+            if (sprites.Capture(
+                gameObject.scene, Identity(group.Key), sortingLayer, orderInLayer, sortPoint, maskInteraction
+            ) is { } item)
             {
-                requiresStencil = maskInteraction != SpriteMaskInteraction.None,
-                prepare = prepare
-            });
+                draws.Add(item);
+            }
         }
     }
 

@@ -41,7 +41,12 @@ public readonly record struct DrawItem2D(
     /// <summary>
     /// Gets or initializes the optional frame preparation step for resource-backed draws.
     /// </summary>
-    public Func<RenderPipelineContext, Action<RenderCommandEncoder>?>? prepare { get; init; }
+    public Func<RenderPipelineContext, IReadOnlyDictionary<RenderBindingID, RenderTextureHandle>, Action<RenderCommandEncoder>?>? prepare { get; init; }
+
+    /// <summary>
+    /// Gets or initializes the surface inputs this draw samples when available.
+    /// </summary>
+    public IReadOnlyList<RenderBindingID>? surfaceInputs { get; init; }
 
     /// <summary>
     /// Gets or initializes whether this item needs a fresh stencil attachment.

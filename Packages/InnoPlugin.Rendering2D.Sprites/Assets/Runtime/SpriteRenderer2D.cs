@@ -155,23 +155,12 @@ public sealed class SpriteRenderer2D : GameBehavior, IDrawSource2D
                 ));
             }
         }
-        bool masked = maskInteraction != SpriteMaskInteraction.None;
-        SpriteMaskInteraction interaction = maskInteraction;
-        SpriteDraw[] masks = masked ? SpriteMask2D.Collect(gameObject.scene, sortingLayer, orderInLayer) : [];
-        if (masked && masks.Length == 0)
+        if (SpriteDrawBatch.Capture(
+            instances, gameObject.scene, identity.persistentID, sortingLayer, orderInLayer, sortPoint, maskInteraction
+        ) is { } item)
         {
-            if (interaction == SpriteMaskInteraction.VisibleInside)
-            {
-                return;
-            }
-            masked = false;
-            interaction = SpriteMaskInteraction.None;
+            draws.Add(item);
         }
-        draws.Add(new DrawItem2D(identity.persistentID, sortingLayer, orderInLayer, sortPoint, null)
-        {
-            requiresStencil = masked,
-            prepare = context => SpriteMask2D.Prepare(context, instances, masks, interaction)
-        });
 
         Vector3 Position(
             float x,

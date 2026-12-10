@@ -34,7 +34,9 @@ public sealed class RenderPipeline2D : RenderPipeline
         Color background
     ) {
         var data = new RenderFrameData();
-        data.Set(CHANNEL, new Frame(SortingResolver.Collect(content, view), view, background));
+        var surfacePasses = new List<SurfacePass2D>();
+        DrawItem2D[] items = SortingResolver.Collect(content, view, surfacePasses);
+        data.Set(CHANNEL, new Frame(items, surfacePasses.ToArray(), view, background));
         return data;
     }
 
@@ -50,6 +52,10 @@ public sealed class RenderPipeline2D : RenderPipeline
         RenderViewport viewport = context.request.viewport;
         Color color = frame.background;
         var draws = new List<Action<RenderCommandEncoder>>(frame.items.Length);
+        var reads = new HashSet<RenderTextureHandle>();
+        var emptySurface = new Dictionary<RenderBindingID, RenderTextureHandle>();
+        var surfaces = new Dictionary<(Guid layer, RenderBindingID binding), RenderTextureHandle>();
+        var prepared = new Dictionary<int, Action<RenderCommandEncoder>?>();
         var view = new float[16];
         var projection = new float[16];
         frame.view.view.CopyToColumnMajor(view);
@@ -58,17 +64,20 @@ public sealed class RenderPipeline2D : RenderPipeline
         RenderTextureHandle stencil = default;
         foreach (DrawItem2D item in frame.items)
         {
-            if ((item.prepare is null ? item.encode : item.prepare(context)) is { } draw)
+            var inputs = ResolveInputs(item);
+            if ((item.prepare is null ? item.encode : item.prepare(context, inputs)) is { } draw)
             {
                 if (!item.requiresStencil)
                 {
                     draws.Add(draw);
+                    reads.UnionWith(inputs.Values);
                     continue;
                 }
                 if (draws.Count > 0)
                 {
                     AddPass(draws.ToArray(), default);
                     draws.Clear();
+                    reads.Clear();
                 }
                 if (!stencil.isValid)
                 {
@@ -84,12 +93,96 @@ public sealed class RenderPipeline2D : RenderPipeline
                         )
                     );
                 }
+                reads.UnionWith(inputs.Values);
                 AddPass([draw], stencil);
+                reads.Clear();
             }
         }
         if (clear || draws.Count > 0)
         {
             AddPass(draws.ToArray(), default);
+        }
+
+        Dictionary<RenderBindingID, RenderTextureHandle> ResolveInputs(DrawItem2D item)
+        {
+            if (item.prepare is null || item.surfaceInputs is not { Count: > 0 } bindings || frame.surfacePasses.Length == 0)
+            {
+                return emptySurface;
+            }
+            var result = new Dictionary<RenderBindingID, RenderTextureHandle>();
+            foreach (RenderBindingID binding in bindings)
+            {
+                var key = (item.layer, binding);
+                if (!surfaces.TryGetValue(key, out RenderTextureHandle texture))
+                {
+                    texture = BuildSurface(item.layer, binding);
+                    surfaces.Add(key, texture);
+                }
+                if (texture.isValid)
+                {
+                    result.TryAdd(binding, texture);
+                }
+            }
+            return result;
+        }
+
+        RenderTextureHandle BuildSurface(
+            Guid layer,
+            RenderBindingID binding
+        ) {
+            if (!context.capabilities.SupportsRenderTarget(RenderTextureFormat.RGBA16Float))
+            {
+                return default;
+            }
+
+            var pending = new List<Action<RenderCommandEncoder>>();
+            for (int i = 0; i < frame.surfacePasses.Length; i++)
+            {
+                SurfacePass2D contribution = frame.surfacePasses[i];
+                if (contribution.binding != binding || !contribution.Targets(layer))
+                {
+                    continue;
+                }
+                if (!prepared.TryGetValue(i, out Action<RenderCommandEncoder>? draw))
+                {
+                    draw = contribution.prepare(context);
+                    prepared.Add(i, draw);
+                }
+                if (draw is not null)
+                {
+                    pending.Add(draw);
+                }
+            }
+            if (pending.Count == 0)
+            {
+                return default;
+            }
+            RenderTextureHandle texture = context.graph.CreateTexture(
+                $"2D Surface {binding} ({layer})",
+                new RenderTextureDescriptor(
+                    viewport.width,
+                    viewport.height,
+                    RenderTextureFormat.RGBA16Float,
+                    RenderTextureUsage.ColorAttachment | RenderTextureUsage.Sampled
+                )
+            );
+            context.graph.AddRasterPass(
+                "2D Surface",
+                PHASE,
+                (draws: pending.ToArray(), viewport.width, viewport.height),
+                static (
+                    data,
+                    pass
+                ) =>
+                {
+                    pass.commands.SetViewport(0, 0, data.width, data.height);
+                    foreach (Action<RenderCommandEncoder> draw in data.draws)
+                    {
+                        draw(pass.commands);
+                    }
+                }
+            ).SetViewTransform(view, projection).UseColorAttachment(texture, 0, RenderLoadAction.Clear);
+            return texture;
         }
 
         void AddPass(
@@ -126,12 +219,17 @@ public sealed class RenderPipeline2D : RenderPipeline
             {
                 pass.UseDepthAttachment(depth, RenderLoadAction.Clear, RenderStoreAction.Discard, clearStencil: 0);
             }
+            foreach (RenderTextureHandle input in reads)
+            {
+                pass.ReadTexture(input);
+            }
             clear = false;
         }
     }
 
     private sealed record Frame(
         DrawItem2D[] items,
+        SurfacePass2D[] surfacePasses,
         View2D view,
         Color background
     );

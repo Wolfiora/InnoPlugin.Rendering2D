@@ -20,13 +20,28 @@ build_assembly="${build_assembly//$'\r'/}"
 mkdir -p "$output"
 output="$(cd "$output" && pwd)"
 
+initializer="$source_root/Tools/InitializePackages/InitializePackages.csproj"
+"$dotnet_command" build "$initializer" --nologo -m:1 -nr:false "-p:InnoBuildAssemblies=$(dirname "$build_assembly")"
+"$dotnet_command" "$source_root/Tools/InitializePackages/bin/Debug/net10.0/InitializePackages.dll" "$source_root"
+
 build_package() {
     local feature="$1" package_id="$2"
     shift 2
+    local project="$source_root/Packages/InnoPlugin.Rendering2D.$feature"
+    local dependency dependencies
+    if [[ $# -gt 0 ]]; then
+        mkdir -p "$project/Plugins"
+        for dependency in "$@"; do
+            cp "$output/$dependency.iplugin" "$project/Plugins/$dependency.iplugin"
+        done
+        dependencies="$(IFS=,; echo "$*")"
+        set -- --dependencies "$dependencies"
+    fi
+
     local options=(
         --engine-root "$engine_root"
         --tools-target "$tools_target"
-        --project "$source_root/Packages/InnoPlugin.Rendering2D.$feature"
+        --project "$project"
         --display-name "InnoPlugin.Rendering2D.$feature"
         --output "$output/$package_id.iplugin"
     )
@@ -34,7 +49,7 @@ build_package() {
 }
 
 build_package Core rendering-2d-core
-sprites_plugins="$source_root/Packages/InnoPlugin.Rendering2D.Sprites/Plugins"
-mkdir -p "$sprites_plugins"
-cp "$output/rendering-2d-core.iplugin" "$sprites_plugins/rendering-2d-core.iplugin"
-build_package Sprites rendering-2d-sprites --dependencies rendering-2d-core
+build_package Sprites rendering-2d-sprites rendering-2d-core
+build_package Lighting rendering-2d-lighting rendering-2d-core rendering-2d-sprites
+build_package Tilemap rendering-2d-tilemap rendering-2d-core rendering-2d-sprites
+build_package Animation rendering-2d-animation rendering-2d-core rendering-2d-sprites

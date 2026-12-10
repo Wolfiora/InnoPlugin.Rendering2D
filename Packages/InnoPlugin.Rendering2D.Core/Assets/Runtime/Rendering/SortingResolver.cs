@@ -14,7 +14,8 @@ public static class SortingResolver
 {
     internal static DrawItem2D[] Collect(
         ContentReadScope scope,
-        View2D view
+        View2D view,
+        ICollection<SurfacePass2D> passes
     ) {
         SortingLayerSettings layers = Settings.Get<SortingLayerSettings>(SortingLayerSettings.id);
         var entries = new List<(DrawItem2D item, SortingKey[] path)>();
@@ -29,12 +30,18 @@ public static class SortingResolver
             }
             foreach (GameComponent component in owner.GetComponents())
             {
-                if (component is not IDrawSource2D source
-                    || component is GameBehavior { isActiveAndEnabled: false }
-                ) {
+                if (component is GameBehavior { isActiveAndEnabled: false })
+                {
                     continue;
                 }
-                source.CollectDraws(view, items);
+                if (component is IDrawSource2D source)
+                {
+                    source.CollectDraws(view, items);
+                }
+                if (component is ISurfacePassSource2D passSource)
+                {
+                    passSource.CollectSurfacePasses(view, passes);
+                }
             }
             if (items.Count == 0)
             {

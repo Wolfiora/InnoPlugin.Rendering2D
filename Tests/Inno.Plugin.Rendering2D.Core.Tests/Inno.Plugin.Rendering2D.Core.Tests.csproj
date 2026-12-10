@@ -9,6 +9,8 @@
   <ItemGroup>
     <Reference Include="$(Rendering2DEngineAssemblies)/Inno.Core.Mathematics.dll" />
     <Reference Include="$(Rendering2DEngineAssemblies)/Inno.Core.Serialization.dll" />
+    <Reference Include="$(Rendering2DEngineAssemblies)/Inno.Rendering.dll" />
+    <Reference Include="$(Rendering2DEngineAssemblies)/Inno.Rendering.Runtime.dll" />
     <Reference Include="$(Rendering2DScriptOutput)/Inno.Rendering2D.Core.Runtime.dll" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="xunit" Version="2.6.6" />

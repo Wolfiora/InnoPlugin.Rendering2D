@@ -153,7 +153,8 @@ public sealed class SpriteMask2D : GameBehavior
         RenderPipelineContext context,
         IReadOnlyList<SpriteDraw> sprites,
         SpriteDraw[] masks,
-        SpriteMaskInteraction interaction
+        SpriteMaskInteraction interaction,
+        RenderTextureHandle[] light
     ) {
         if (interaction != SpriteMaskInteraction.None
             && !context.capabilities.SupportsRenderTarget(RenderTextureFormat.Depth24Stencil8))
@@ -178,7 +179,7 @@ public sealed class SpriteMask2D : GameBehavior
         var visible = new List<Action<RenderCommandEncoder>>(sprites.Count);
         foreach (SpriteDraw sprite in sprites)
         {
-            if (sprite.Prepare(context, test) is not { } draw)
+            if (sprite.Prepare(context, test, illumination: light) is not { } draw)
             {
                 return null;
             }
