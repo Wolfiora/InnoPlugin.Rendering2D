@@ -5,11 +5,17 @@ using Inno.Plugin.Rendering2D.Sprites;
 namespace Inno.Plugin.Rendering2D.Animation;
 
 /// <summary>
-/// Displays the Sprite clip timeline and playback preview.
+/// Displays unified Sprite animations, including their state machine, clips, and preview.
 /// </summary>
 [EditorPanel("rendering2d.animation.timeline", "Animation", order: 320, defaultOpen: false, menuPath: "Authoring")]
 public sealed class AnimationPanel : EditorContentPanel
 {
+    /// <inheritdoc/>
+    public override bool fillsPanel => true;
+
+    /// <inheritdoc/>
+    public override bool opensInDocumentArea => true;
+
     /// <inheritdoc/>
     protected override void BuildContent(
         EditorPanelContent content,

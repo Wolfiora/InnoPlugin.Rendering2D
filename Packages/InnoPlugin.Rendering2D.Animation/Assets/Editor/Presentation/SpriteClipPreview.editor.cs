@@ -170,7 +170,7 @@ internal sealed class SpriteClipPreview : StackPanel, IDisposable
         return button;
     }
 
-    private sealed class SpriteImage : Control, IDisposable
+    internal sealed class SpriteImage : Control, IDisposable
     {
         private Bitmap? m_bitmap;
         private Guid m_textureID;

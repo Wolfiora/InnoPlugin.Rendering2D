@@ -9,17 +9,19 @@ namespace Inno.Plugin.Rendering2D.Animation;
 
 [AssetCreationMenu(
     "rendering2d.animation.create-clip",
-    "Rendering 2D/Animation/Animation Clip",
+    "Rendering 2D/Animation Clip",
     ".ispriteclip2d",
-    "New Animation Clip"
+    "New Animation Clip",
+    showInCreateMenu = false
 )]
 public sealed class SpriteClipCreationTemplate : AssetCreationTemplate<SpriteClip2D>;
 
 [AssetCreationMenu(
     "rendering2d.animation.create-controller",
-    "Rendering 2D/Animation/Animator Controller",
+    "Rendering 2D/Animator Controller",
     ".ianimatorcontroller",
-    "New Animator Controller"
+    "New Animator Controller",
+    showInCreateMenu = false
 )]
 public sealed class SpriteAnimatorControllerCreationTemplate : AssetCreationTemplate<SpriteAnimatorController2D>;
 
@@ -32,10 +34,11 @@ internal sealed class SpriteClipImporter : AnimationSourceImporter<SpriteClip2D>
 [AssetImporter("rendering2d.animation.controller")]
 internal sealed class SpriteAnimatorControllerImporter : AnimationSourceImporter<SpriteAnimatorController2D>
 {
-    public override IReadOnlyList<string> supportedExtensions { get; } = [".ianimatorcontroller"];
+    public override IReadOnlyList<string> supportedExtensions { get; } = [AnimationDocuments.EXTENSION, ".ianimatorcontroller"];
 }
 
-internal abstract class AnimationSourceImporter<TAsset> : AssetImporter<TAsset> where TAsset : AssetObject, new()
+internal abstract class AnimationSourceImporter<TAsset> : AssetImporter<TAsset>
+    where TAsset : AssetObject, new()
 {
     protected override ValueTask ImportAsync(
         AssetImportContext context,
@@ -53,11 +56,7 @@ internal abstract class AnimationSourceImporter<TAsset> : AssetImporter<TAsset> 
         {
             output.DependsOnAsset(dependency);
         }
-        return output.WriteArtifactAsync(
-            "runtime",
-            context.sourceBytes,
-            cancellationToken: cancellationToken
-        );
+        return output.WriteArtifactAsync("runtime", context.sourceBytes, cancellationToken: cancellationToken);
     }
 
     protected override ValueTask<ReadOnlyMemory<byte>?> ExportAsync(
@@ -66,9 +65,8 @@ internal abstract class AnimationSourceImporter<TAsset> : AssetImporter<TAsset> 
         CancellationToken cancellationToken
     ) {
         cancellationToken.ThrowIfCancellationRequested();
-        return ValueTask.FromResult<ReadOnlyMemory<byte>?>(NativeAssetSourceSerialization.Export(
-            asset,
-            context.services
-        ));
+        return ValueTask.FromResult<ReadOnlyMemory<byte>?>(
+            NativeAssetSourceSerialization.Export(asset, context.services)
+        );
     }
 }

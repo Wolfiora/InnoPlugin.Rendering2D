@@ -5,13 +5,15 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 
 namespace Inno.Plugin.Rendering2D.Animation;
 
 internal sealed class SpriteClipTimeline(SpriteClip2D clip) : Control
 {
     private const double INSET = 16;
-    private const double RULER_HEIGHT = 28;
+    private const double RULER_HEIGHT = 25;
+    private const double KEY_DRAG_THRESHOLD = 4;
 
     private readonly SpriteKey2D[] m_keys = clip.keys
         .Where(key => key.frame >= 0 && key.frame < clip.frameCount)
@@ -23,6 +25,10 @@ internal sealed class SpriteClipTimeline(SpriteClip2D clip) : Control
     private bool m_showExposure;
     private int m_frame;
     private Guid m_selectedKey;
+    private SpriteKey2D? m_dragKey;
+    private double m_pressX;
+    private int m_dragFrame;
+    private bool m_dragging;
 
     public override void Render(DrawingContext context)
     {
@@ -36,8 +42,8 @@ internal sealed class SpriteClipTimeline(SpriteClip2D clip) : Control
         IBrush surface = Brush("EditorCanvasBrush", Brushes.DimGray);
         IBrush grid = Brush("EditorCanvasGridBrush", Brushes.Gray);
         IBrush text = Brush("EditorSecondaryTextBrush", Brushes.White);
-        IBrush keyBrush = Brush("EditorGraphTextureBrush", Brushes.Plum);
-        IBrush accent = Brush("EditorFocusBrush", Brushes.LightCoral);
+        IBrush keyBrush = Brush("EditorSecondaryTextBrush", Brushes.LightGray);
+        IBrush accent = Brush("EditorFocusBrush", Brushes.CornflowerBlue);
         var gridLine = new Pen(grid);
         context.FillRectangle(surface, new Rect(Bounds.Size));
         context.DrawLine(gridLine, new Point(0, RULER_HEIGHT), new Point(width, RULER_HEIGHT));
@@ -79,17 +85,22 @@ internal sealed class SpriteClipTimeline(SpriteClip2D clip) : Control
         {
             foreach (SpriteKey2D key in m_keys)
             {
-                var center = new Point(Position(key.frame), (height + RULER_HEIGHT) * 0.5);
+                bool dragging = m_dragging && key.id == m_dragKey?.id;
+                var center = new Point(Position(dragging ? m_dragFrame : key.frame), (height + RULER_HEIGHT) * 0.5);
                 using IDisposable rotation = context.PushTransform(
                     Matrix.CreateTranslation(-center.X, -center.Y)
                     * Matrix.CreateRotation(Math.PI / 4d)
                     * Matrix.CreateTranslation(center.X, center.Y)
                 );
-                context.FillRectangle(key.id == m_selectedKey ? Brushes.White : keyBrush, new Rect(center.X - 4, center.Y - 4, 8, 8));
+                context.FillRectangle(
+                    key.id == m_selectedKey ? accent : keyBrush,
+                    new Rect(center.X - 4, center.Y - 4, 8, 8)
+                );
             }
         }
-        double playhead = Position(m_frame);
+        double playhead = Position(m_dragging ? m_dragFrame : m_frame);
         context.DrawLine(new Pen(accent), new Point(playhead, 0), new Point(playhead, height));
+        context.FillRectangle(accent, new Rect(playhead - 3, 0, 7, 4));
     }
 
     internal bool showExposure
@@ -97,6 +108,7 @@ internal sealed class SpriteClipTimeline(SpriteClip2D clip) : Control
         get => m_showExposure;
         set
         {
+            CancelGesture();
             m_showExposure = value;
             InvalidateVisual();
         }
@@ -104,39 +116,48 @@ internal sealed class SpriteClipTimeline(SpriteClip2D clip) : Control
 
     internal event Action<int>? scrubbed;
     internal event Action<Guid>? selected;
+    internal event Action<Guid, int>? moved;
+    internal event Action? deleteRequested;
+    internal event Action? addRequested;
 
     protected override void OnPointerPressed(PointerPressedEventArgs args)
     {
         base.OnPointerPressed(args);
-        if (!args.GetCurrentPoint(this).Properties.IsLeftButtonPressed || Bounds.Width <= 2 * INSET)
-        {
+        if (m_pointer is not null || !args.GetCurrentPoint(this).Properties.IsLeftButtonPressed
+            || Bounds.Width <= 2 * INSET
+        ) {
             return;
         }
+
+        _ = Focus();
         Point point = args.GetPosition(this);
-        if (!m_showExposure && point.Y >= RULER_HEIGHT)
-        {
-            SpriteKey2D? hit = null;
+        m_pressX = point.X;
+        m_pointer = args.Pointer;
+        m_pointer.Capture(this);
+        if (!m_showExposure && point.Y >= RULER_HEIGHT
+            && Math.Abs(point.Y - (Bounds.Height + RULER_HEIGHT) * 0.5) <= 10
+        ) {
             double distance = 7d;
             foreach (SpriteKey2D key in m_keys)
             {
                 double gap = Math.Abs(Position(key.frame) - point.X);
                 if (gap < distance)
                 {
-                    hit = key;
+                    m_dragKey = key;
                     distance = gap;
                 }
             }
-            if (hit is { } chosen)
-            {
-                selected?.Invoke(chosen.id);
-                args.Handled = true;
-                return;
-            }
         }
 
-        m_pointer = args.Pointer;
-        m_pointer.Capture(this);
-        Seek(point.X);
+        if (m_dragKey is { } chosen)
+        {
+            m_dragFrame = chosen.frame;
+            selected?.Invoke(chosen.id);
+        }
+        else
+        {
+            scrubbed?.Invoke(FrameAt(point.X));
+        }
         args.Handled = true;
     }
 
@@ -145,7 +166,7 @@ internal sealed class SpriteClipTimeline(SpriteClip2D clip) : Control
         base.OnPointerMoved(args);
         if (args.Pointer == m_pointer)
         {
-            Seek(args.GetPosition(this).X);
+            UpdateGesture(args.GetPosition(this).X);
             args.Handled = true;
         }
     }
@@ -155,8 +176,15 @@ internal sealed class SpriteClipTimeline(SpriteClip2D clip) : Control
         base.OnPointerReleased(args);
         if (args.Pointer == m_pointer)
         {
-            Seek(args.GetPosition(this).X);
-            args.Pointer.Capture(null);
+            UpdateGesture(args.GetPosition(this).X);
+            SpriteKey2D? key = m_dragKey;
+            bool commit = m_dragging;
+            int destination = m_dragFrame;
+            CancelGesture();
+            if (commit && key is { } dragged && destination != dragged.frame)
+            {
+                moved?.Invoke(dragged.id, destination);
+            }
             args.Handled = true;
         }
     }
@@ -164,26 +192,93 @@ internal sealed class SpriteClipTimeline(SpriteClip2D clip) : Control
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs args)
     {
         base.OnPointerCaptureLost(args);
-        m_pointer = null;
+        if (args.Pointer == m_pointer)
+        {
+            CancelGesture();
+        }
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs args)
+    {
+        CancelGesture();
+        base.OnDetachedFromVisualTree(args);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs args)
+    {
+        base.OnKeyDown(args);
+        if (args.Key == Key.Escape && m_pointer is not null)
+        {
+            CancelGesture();
+        }
+        else if (m_pointer is null && args.Key is Key.Delete or Key.Back && m_selectedKey != Guid.Empty)
+        {
+            deleteRequested?.Invoke();
+        }
+        else if (m_pointer is null && args.Key == Key.K)
+        {
+            addRequested?.Invoke();
+        }
+        else
+        {
+            return;
+        }
+        args.Handled = true;
     }
 
     internal void Update(
         int frame,
         Guid key
     ) {
-        m_frame = frame;
-        m_selectedKey = key;
-        InvalidateVisual();
+        if (m_frame != frame || m_selectedKey != key)
+        {
+            m_frame = frame;
+            m_selectedKey = key;
+            InvalidateVisual();
+        }
     }
 
-    private void Seek(double x)
+    private void UpdateGesture(double x)
     {
-        double width = Bounds.Width - 2 * INSET;
-        if (width > 0)
+        if (m_dragKey is not { } key)
         {
-            double fraction = Math.Clamp((x - INSET) / width, 0d, 1d);
-            scrubbed?.Invoke((int)Math.Round(fraction * m_lastFrame));
+            scrubbed?.Invoke(FrameAt(x));
+            return;
         }
+        if (m_dragging || Math.Abs(x - m_pressX) >= KEY_DRAG_THRESHOLD)
+        {
+            m_dragging = true;
+            int destination = FrameAt(Position(key.frame) + x - m_pressX);
+            if (destination != m_dragFrame)
+            {
+                m_dragFrame = destination;
+                InvalidateVisual();
+            }
+        }
+    }
+
+    private void CancelGesture()
+    {
+        IPointer? pointer = m_pointer;
+        m_pointer = null;
+        m_dragKey = null;
+        bool dragging = m_dragging;
+        m_dragging = false;
+        if (pointer?.Captured == this)
+        {
+            pointer.Capture(null);
+        }
+        if (dragging)
+        {
+            InvalidateVisual();
+        }
+    }
+
+    private int FrameAt(double x)
+    {
+        double width = Math.Max(1, Bounds.Width - 2 * INSET);
+        double fraction = Math.Clamp((x - INSET) / width, 0d, 1d);
+        return (int)Math.Round(fraction * m_lastFrame, MidpointRounding.AwayFromZero);
     }
 
     private double Position(int frame) => INSET + (Bounds.Width - 2 * INSET) * frame / Math.Max(1, m_lastFrame);

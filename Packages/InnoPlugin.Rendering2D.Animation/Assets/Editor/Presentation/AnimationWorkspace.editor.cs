@@ -6,6 +6,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Threading;
 using InnoEditor.Assets;
@@ -16,13 +17,13 @@ using Inno.Plugin.Rendering2D.Sprites;
 
 namespace Inno.Plugin.Rendering2D.Animation;
 
-internal sealed class AnimationWorkspace : ScrollViewer, IDisposable
+internal sealed partial class AnimationWorkspace : ScrollViewer, IDisposable
 {
     private readonly EditorContext m_context;
     private readonly Action<Action> m_submit;
     private readonly Func<SpriteAsset?>? m_sprite;
     private readonly Func<SpriteClip2D?>? m_motion;
-    private readonly DispatcherTimer m_timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    private readonly DispatcherTimer m_timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
     private readonly TextBlock m_title = new() { FontSize = 16, FontWeight = FontWeight.SemiBold };
     private readonly TextBlock m_status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly ContentControl m_body = new();
@@ -36,6 +37,9 @@ internal sealed class AnimationWorkspace : ScrollViewer, IDisposable
     private Guid m_selectedKey;
     private int m_timelineMode;
     private Guid m_state;
+    private Guid m_clipID;
+    private int m_view;
+    private long m_nextDocumentPoll;
 
     internal AnimationWorkspace(
         EditorContext context,
@@ -47,19 +51,13 @@ internal sealed class AnimationWorkspace : ScrollViewer, IDisposable
         m_submit = submit;
         m_sprite = sprite;
         m_motion = motion;
-        var heading = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 12,
-            Children = { m_title, Button("Save", Save), Button("Revert", Revert) }
-        };
+        WrapPanel header = Row(m_title, Button("Save", Save), Button("Revert", Revert));
         Content = new StackPanel
         {
-            Spacing = 10,
-            Margin = new Thickness(12),
-            Children = { heading, m_body, m_status }
+            Spacing = 6,
+            Children = { header, m_body, m_status }
         };
-        m_title.Text = sprite is not null ? "Select an Animation Clip" : "Select an Animator Controller";
+        m_title.Text = sprite is not null ? "Select an Animation asset" : "Select a legacy Animator Controller";
         m_timer.Tick += QueueRefresh;
         m_timer.Start();
     }
@@ -70,6 +68,7 @@ internal sealed class AnimationWorkspace : ScrollViewer, IDisposable
         m_timer.Stop();
         m_timer.Tick -= QueueRefresh;
         m_preview?.Dispose();
+        DetachGraph();
     }
 
     internal static T? Resolve<T>(string? token)
@@ -89,7 +88,15 @@ internal sealed class AnimationWorkspace : ScrollViewer, IDisposable
                 m_queued = false;
                 if (!m_disposed)
                 {
-                    Try(Refresh);
+                    Try(() =>
+                    {
+                        if (Environment.TickCount64 >= m_nextDocumentPoll)
+                        {
+                            Refresh();
+                            m_nextDocumentPoll = Environment.TickCount64 + 160;
+                        }
+                        m_updateGraphPlayback?.Invoke();
+                    });
                 }
             });
         }
@@ -103,6 +110,7 @@ internal sealed class AnimationWorkspace : ScrollViewer, IDisposable
             m_document = null;
             m_preview?.Dispose();
             m_preview = null;
+            DetachGraph();
             m_body.Content = null;
         }
         EditorSelectionSnapshot snapshot = m_context.queries.GetSelection();
@@ -122,6 +130,11 @@ internal sealed class AnimationWorkspace : ScrollViewer, IDisposable
                 m_playhead = 0;
                 m_selectedKey = Guid.Empty;
                 m_state = Guid.Empty;
+                m_clipID = Guid.Empty;
+                m_treeID = Guid.Empty;
+                m_view = 0;
+                DetachGraph();
+                m_graph = null;
                 m_status.Text = null;
             }
         }
@@ -141,9 +154,14 @@ internal sealed class AnimationWorkspace : ScrollViewer, IDisposable
         {
             return;
         }
-        m_body.Content = m_sprite is not null
-                         ? Timeline(document, AnimationDocuments.Read<SpriteClip2D>(document))
-                         : Controller(document, AnimationDocuments.Read<SpriteAnimatorController2D>(document));
+        m_preview?.Dispose();
+        m_preview = null;
+        DetachGraph();
+        m_body.Content = AnimationDocuments.IsUnified(document)
+                         ? Unified(document, AnimationDocuments.Read<SpriteAnimatorController2D>(document))
+                         : m_sprite is not null
+                           ? Timeline(document, AnimationDocuments.Read<SpriteClip2D>(document))
+                           : Controller(document, AnimationDocuments.Read<SpriteAnimatorController2D>(document));
         m_revision = draft;
     }
 
@@ -157,30 +175,45 @@ internal sealed class AnimationWorkspace : ScrollViewer, IDisposable
                 SpriteClipPlayer2D player => player.clip,
                 GameObject owner when owner.TryGetComponent<SpriteClipPlayer2D>(out var player) => player?.clip,
                 AssetFileEntry file when Assets.TryLoad(file.assetPath, out SpriteClip2D? clip) => clip,
+                SpriteAnimatorController2D controller when IsUnifiedPath(controller.assetPath) => controller,
+                SpriteAnimator2D animator when animator.controller is { } controller && IsUnifiedPath(controller.assetPath) => controller,
+                GameObject owner when owner.TryGetComponent<SpriteAnimator2D>(out var animator)
+                                      && animator?.controller is { } controller && IsUnifiedPath(controller.assetPath) => controller,
+                AssetFileEntry file when IsUnifiedPath(file.assetPath)
+                                         && Assets.TryLoad(file.assetPath, out SpriteAnimatorController2D? controller) => controller,
                 _ => null
             };
         }
-        return selected switch
+        SpriteAnimatorController2D? legacy = selected switch
         {
             SpriteAnimatorController2D controller => controller,
             SpriteAnimator2D animator => animator.controller,
             GameObject owner when owner.TryGetComponent<SpriteAnimator2D>(out var animator) => animator?.controller,
-            AssetFileEntry file when Assets.TryLoad(file.assetPath, out SpriteAnimatorController2D? controller) => controller,
+            AssetFileEntry file when !IsUnifiedPath(file.assetPath)
+                                     && Assets.TryLoad(file.assetPath, out SpriteAnimatorController2D? controller) => controller,
             _ => null
         };
+        return legacy is not null && !IsUnifiedPath(legacy.assetPath) ? legacy : null;
     }
 
     private Control Timeline(
         EditorDocumentContext document,
-        SpriteClip2D clip
+        SpriteClip2D clip,
+        Guid clipID = default
     ) {
         m_preview?.Dispose();
         m_playhead = Math.Clamp(m_playhead, 0, clip.frameCount - 1);
         var preview = new SpriteClipPreview(clip, m_submit, m_playhead);
         m_preview = preview;
-        var timeline = new SpriteClipTimeline(clip) { Height = 64, showExposure = m_timelineMode == 1 };
+        var timeline = new SpriteClipTimeline(clip)
+        {
+            Height = 61,
+            Focusable = true,
+            showExposure = m_timelineMode == 1
+        };
         AutomationProperties.SetName(timeline, "Sprite frame timeline");
         var mode = new ComboBox { ItemsSource = new[] { "Dopesheet", "Sprite Exposure" }, SelectedIndex = m_timelineMode };
+        AutomationProperties.SetName(mode, "Timeline view");
         mode.SelectionChanged += (
             _,
             _
@@ -193,33 +226,96 @@ internal sealed class AnimationWorkspace : ScrollViewer, IDisposable
         NumericUpDown samples = Number("Sample rate", clip.sampleRate, 1, 240);
         NumericUpDown length = Number("Length (frames)", clip.frameCount, 1, int.MaxValue);
         var loop = new CheckBox { Content = "Loop", IsChecked = clip.loop };
-        WrapPanel header = Row(
-            FieldLabel("Sample rate", samples),
-            samples,
-            FieldLabel("Length (frames)", length),
-            length,
-            loop,
-            Button("Apply Clip Settings", () => EditClip(document, new SpriteClipEdit
-            {
-                kind = SpriteClipEditKind.Settings,
-                sampleRate = Integer(samples),
-                frameCount = Integer(length),
-                loop = loop.IsChecked == true
-            }))
-        );
-        Choice<SpriteKey2D>[] keyChoices = clip.keys.OrderBy(key => key.frame)
-            .Select(key => new Choice<SpriteKey2D>(
-                key,
-                $"{key.frame}    {Path.GetFileName(key.sprite?.assetPath.localPath) ?? "None"}"
-            ))
-            .ToArray();
-        var keys = new ListBox
+        var settings = new Expander
         {
-            MaxHeight = 128,
-            ItemsSource = keyChoices,
-            SelectedItem = keyChoices.FirstOrDefault(key => key.value.id == m_selectedKey),
-            IsVisible = keyChoices.Length > 0
+            Header = "Clip Settings",
+            Content = Row(
+                FieldLabel("Samples", samples),
+                samples,
+                FieldLabel("Frames", length),
+                length,
+                loop,
+                Button("Apply", () => EditClip(document, new SpriteClipEdit
+                {
+                    clipID = clipID,
+                    kind = SpriteClipEditKind.Settings,
+                    sampleRate = Integer(samples),
+                    frameCount = Integer(length),
+                    loop = loop.IsChecked == true
+                }))
+            )
         };
+        var track = new TextBlock
+        {
+            Text = "Sprite Renderer  /  Sprite",
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(8, 0)
+        };
+        var trackHeader = new TextBlock
+        {
+            Text = "Tracks",
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0)
+        };
+        var tracks = new Grid { RowDefinitions = new RowDefinitions("25,*") };
+        tracks.Children.Add(trackHeader);
+        tracks.Children.Add(track);
+        Grid.SetRow(track, 1);
+        var trackColumn = new Border
+        {
+            Child = tracks,
+            BorderThickness = new Thickness(0, 0, 1, 0),
+            MinWidth = 80,
+            MaxWidth = 162
+        };
+        trackColumn[!Border.BackgroundProperty] = new DynamicResourceExtension("EditorPanelBrush");
+        trackColumn[!Border.BorderBrushProperty] = new DynamicResourceExtension("EditorDividerBrush");
+        var tracksAndRuler = new Grid { ColumnDefinitions = new ColumnDefinitions("1*,3*") };
+        tracksAndRuler.Children.Add(trackColumn);
+        tracksAndRuler.Children.Add(timeline);
+        Grid.SetColumn(timeline, 1);
+
+        string revision = AnimationDocuments.Revision(document);
+        Button add = Button("Add Key", AddKey);
+        Button delete = Button("Delete Key", DeleteKey);
+        ToolTip.SetTip(add, "Add or replace a Sprite key at the current frame (K)");
+        ToolTip.SetTip(delete, "Delete the selected key (Delete)");
+        void AddKey()
+            => EditClip(document, new SpriteClipEdit
+            {
+                clipID = clipID,
+                kind = SpriteClipEditKind.SetKey,
+                frame = m_playhead,
+                spriteID = m_sprite?.Invoke()?.identity.persistentID ?? Guid.Empty
+            });
+        void DeleteKey()
+        {
+            if (m_selectedKey == Guid.Empty)
+            {
+                return;
+            }
+            if (!EditClip(document, new SpriteClipEdit
+                {
+                    clipID = clipID,
+                    kind = SpriteClipEditKind.DeleteKey,
+                    keyID = m_selectedKey
+                })
+            ) {
+                return;
+            }
+            m_selectedKey = Guid.Empty;
+            Refresh();
+        }
+        void RunFromTimeline(Action action)
+            => m_submit(() =>
+            {
+                if (IsCurrent(document, revision))
+                {
+                    Try(action);
+                }
+            });
+
         bool updatingPlayhead = false;
         preview.frameChanged += frame =>
         {
@@ -240,58 +336,59 @@ internal sealed class AnimationWorkspace : ScrollViewer, IDisposable
             }
         };
         timeline.scrubbed += preview.Seek;
-        timeline.selected += id =>
-        {
-            keys.SelectedItem = keyChoices.FirstOrDefault(key => key.value.id == id);
-            if (keys.SelectedItem is Choice<SpriteKey2D> key)
-            {
-                preview.Seek(key.value.frame);
-            }
-        };
-        keys.SelectionChanged += (
-            _,
-            _
-        ) =>
+        if (!clip.keys.Any(key => key.id == m_selectedKey))
         {
             m_selectedKey = Guid.Empty;
-            if (keys.SelectedItem is Choice<SpriteKey2D> key)
-            {
-                m_selectedKey = key.value.id;
-                preview.Seek(key.value.frame);
-            }
+        }
+        delete.IsEnabled = m_selectedKey != Guid.Empty;
+        timeline.deleteRequested += () => RunFromTimeline(DeleteKey);
+        timeline.addRequested += () => RunFromTimeline(AddKey);
+        timeline.selected += id =>
+        {
+            m_selectedKey = id;
+            delete.IsEnabled = true;
+            preview.Seek(clip.keys.First(key => key.id == id).frame);
             timeline.Update(m_playhead, m_selectedKey);
         };
+        timeline.moved += (
+            id,
+            frame
+        ) => RunFromTimeline(() =>
+        {
+            if (clip.keys.Any(key => key.id != id && key.frame == frame))
+            {
+                m_status.Text = $"Frame {frame} already has a Sprite key.";
+                return;
+            }
+            if (EditClip(document, new SpriteClipEdit
+                {
+                    clipID = clipID,
+                    kind = SpriteClipEditKind.MoveKey,
+                    frame = frame,
+                    keyID = id
+                })
+            ) {
+                m_selectedKey = id;
+                preview.Seek(frame);
+                Refresh();
+            }
+        });
         timeline.Update(m_playhead, m_selectedKey);
-        WrapPanel toolbar = Row(
-            mode,
-            FieldLabel("Frame", playhead),
-            playhead,
-            Button("Add / Replace Key", () => EditClip(document, new SpriteClipEdit
-            {
-                kind = SpriteClipEditKind.SetKey,
-                frame = Integer(playhead),
-                spriteID = m_sprite?.Invoke()?.identity.persistentID ?? Guid.Empty
-            })),
-            Button("Move Selected", () => EditClip(document, new SpriteClipEdit
-            {
-                kind = SpriteClipEditKind.MoveKey,
-                frame = Integer(playhead),
-                keyID = (keys.SelectedItem as Choice<SpriteKey2D>)?.value.id ?? Guid.Empty
-            })),
-            Button("Delete Selected", () => EditClip(document, new SpriteClipEdit
-            {
-                kind = SpriteClipEditKind.DeleteKey,
-                keyID = (keys.SelectedItem as Choice<SpriteKey2D>)?.value.id ?? Guid.Empty
-            }))
-        );
+        WrapPanel toolbar = Row(mode, FieldLabel("Frame", playhead), playhead, add, delete);
         return new StackPanel
         {
-            Spacing = 8,
-            Children = { header, preview, toolbar, new TextBlock { Text = "Sprite Renderer / Sprite" }, timeline, keys }
+            Spacing = 6,
+            Children = { preview, toolbar, tracksAndRuler, settings }
         };
     }
 
-    private void EditClip(
+    private bool IsCurrent(
+        EditorDocumentContext document,
+        string revision
+    ) => !m_disposed && m_document?.documentID == document.documentID && document.isProviderAvailable
+         && AnimationDocuments.Revision(document) == revision;
+
+    private bool EditClip(
         EditorDocumentContext document,
         SpriteClipEdit edit
     ) {
@@ -299,6 +396,18 @@ internal sealed class AnimationWorkspace : ScrollViewer, IDisposable
         EditorActionRequest request = m_context.actions.CreateRequest(EditSpriteClipAction.ID, edit);
         EditorActionResult result = m_context.actions.Execute(request);
         m_status.Text = result.accepted ? null : result.message;
+        return result.accepted;
+    }
+
+    private bool EditAnimator(
+        EditorDocumentContext document,
+        SpriteAnimatorEdit edit
+    ) {
+        edit.documentID = document.documentID;
+        EditorActionRequest request = m_context.actions.CreateRequest(EditSpriteAnimatorAction.ID, edit);
+        EditorActionResult result = m_context.actions.Execute(request);
+        m_status.Text = result.accepted ? null : result.message;
+        return result.accepted;
     }
 
     private Control Controller(
@@ -323,14 +432,7 @@ internal sealed class AnimationWorkspace : ScrollViewer, IDisposable
             _,
             _
         ) => StateSelection();
-        bool Edit(SpriteAnimatorEdit edit)
-        {
-            edit.documentID = document.documentID;
-            EditorActionRequest request = m_context.actions.CreateRequest(EditSpriteAnimatorAction.ID, edit);
-            EditorActionResult result = m_context.actions.Execute(request);
-            m_status.Text = result.accepted ? null : result.message;
-            return result.accepted;
-        }
+        bool Edit(SpriteAnimatorEdit edit) => EditAnimator(document, edit);
 
         WrapPanel stateTools = Row(
             name,
@@ -481,6 +583,9 @@ internal sealed class AnimationWorkspace : ScrollViewer, IDisposable
             m_status.Text = error.Message;
         }
     }
+
+    private static bool IsUnifiedPath(AssetPath path)
+        => string.Equals(Path.GetExtension(path.localPath), AnimationDocuments.EXTENSION, StringComparison.OrdinalIgnoreCase);
 
     private static WrapPanel Row(params Control[] children)
     {

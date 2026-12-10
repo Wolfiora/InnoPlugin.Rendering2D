@@ -1,9 +1,9 @@
 using System;
-using Inno.Plugin.Rendering2D.Sprites;
 using InnoEngine.Core;
 using InnoEngine.Reflection;
 using InnoEngine.Scene;
 using InnoEngine.Serialization;
+using Inno.Plugin.Rendering2D.Sprites;
 
 namespace Inno.Plugin.Rendering2D.Animation;
 
@@ -19,7 +19,11 @@ public sealed class SpriteClipPlayer2D : GameBehavior
     public bool playOnStart { get; set; } = true;
 
     [SerializableProperty]
-    public float speed { get; set => field = float.IsFinite(value) ? Math.Max(0f, value) : 0f; } = 1f;
+    public float speed
+    {
+        get;
+        set => field = float.IsFinite(value) ? Math.Max(0f, value) : 0f;
+    } = 1f;
 
     public bool isPlaying { get; private set; }
 
@@ -58,8 +62,8 @@ public sealed class SpriteClipPlayer2D : GameBehavior
     private void Apply()
     {
         if (clip is { isMissing: false } current
-            && gameObject.TryGetComponent(out SpriteRenderer2D? renderer) && renderer is not null)
-        {
+            && gameObject.TryGetComponent(out SpriteRenderer2D? renderer) && renderer is not null
+        ) {
             renderer.sprite = current.Sample(m_elapsed);
         }
     }
@@ -75,14 +79,28 @@ public sealed class SpriteAnimator2D : GameBehavior
     public SpriteAnimatorController2D? controller { get; set; }
 
     [SerializableProperty]
-    public float speed { get; set => field = float.IsFinite(value) ? Math.Max(0f, value) : 0f; } = 1f;
+    public float speed
+    {
+        get;
+        set => field = float.IsFinite(value) ? Math.Max(0f, value) : 0f;
+    } = 1f;
 
     public Guid currentState => m_playback?.state ?? Guid.Empty;
+
+    /// <summary>
+    /// Gets the live playback snapshot, or the default snapshot before playback starts.
+    /// </summary>
+    public SpriteAnimatorPlaybackStatus2D playbackStatus => m_playback?.status ?? default;
 
     public bool SetBool(
         Guid parameter,
         bool value
     ) => GetPlayback()?.SetBool(parameter, value) == true;
+
+    public bool SetFloat(
+        Guid parameter,
+        float value
+    ) => GetPlayback()?.SetFloat(parameter, value) == true;
 
     protected override void Start() => Apply(GetPlayback());
 
@@ -99,8 +117,8 @@ public sealed class SpriteAnimator2D : GameBehavior
     private void Apply(SpriteAnimatorPlayback2D? playback)
     {
         if (playback is not null && playback.TrySample(out SpriteAsset? sprite)
-            && gameObject.TryGetComponent(out SpriteRenderer2D? renderer) && renderer is not null)
-        {
+            && gameObject.TryGetComponent(out SpriteRenderer2D? renderer) && renderer is not null
+        ) {
             renderer.sprite = sprite;
         }
     }
