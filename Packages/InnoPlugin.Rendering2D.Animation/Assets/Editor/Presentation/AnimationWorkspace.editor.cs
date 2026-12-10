@@ -71,6 +71,8 @@ internal sealed partial class AnimationWorkspace : ScrollViewer, IDisposable
         DetachGraph();
     }
 
+    protected override Type StyleKeyOverride => typeof(ScrollViewer);
+
     internal static T? Resolve<T>(string? token)
         where T : AssetObject
             => token?.Split('/') is ["asset", var identity, _] && Guid.TryParse(identity, out Guid id)

@@ -16,7 +16,7 @@ public sealed class SpriteAnimationTests
         {
             sampleRate = 8,
             frameCount = 8,
-            keys = [new() { frame = 3, sprite = next }, new() { frame = 0, sprite = first }]
+            keys = [new SpriteKey2D { frame = 3, sprite = next }, new SpriteKey2D { frame = 0, sprite = first }]
         };
 
         Assert.Same(first, clip.Sample(-1d));
@@ -44,9 +44,9 @@ public sealed class SpriteAnimationTests
             parameters = [moving],
             transitions =
             [
-                new() { from = idle.id, to = Guid.NewGuid(), conditions = [condition] },
-                new() { from = idle.id, to = walk.id, hasExitTime = true, conditions = [condition] },
-                new() { from = idle.id, to = fallback.id, hasExitTime = true, conditions = [condition] }
+                new SpriteAnimatorTransition2D { from = idle.id, to = Guid.NewGuid(), conditions = [condition] },
+                new SpriteAnimatorTransition2D { from = idle.id, to = walk.id, hasExitTime = true, conditions = [condition] },
+                new SpriteAnimatorTransition2D { from = idle.id, to = fallback.id, hasExitTime = true, conditions = [condition] }
             ]
         };
         var active = new SpriteAnimatorPlayback2D(controller);
@@ -72,7 +72,7 @@ public sealed class SpriteAnimationTests
         {
             defaultState = idle.id,
             states = [idle, walk, run],
-            transitions = [new() { from = walk.id, to = run.id }, new() { to = walk.id }]
+            transitions = [new SpriteAnimatorTransition2D { from = walk.id, to = run.id }, new SpriteAnimatorTransition2D { to = walk.id }]
         });
 
         playback.Advance(0d);
