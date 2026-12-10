@@ -54,7 +54,8 @@ public sealed class SpriteChildContributor : AssetChildContributor<TextureAsset>
                 id = WHOLE_TEXTURE,
                 name = Path.GetFileNameWithoutExtension(context.source.absolutePath),
                 rect = new RectInt(0, 0, width, height),
-                pivot = settings.pivot
+                pivot = settings.pivot,
+                outlines = settings.singleOutlines
             });
         }
         else if (settings.mode == SpriteImportMode.Multiple)

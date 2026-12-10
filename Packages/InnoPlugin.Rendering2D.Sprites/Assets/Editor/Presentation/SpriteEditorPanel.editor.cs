@@ -15,6 +15,7 @@ using InnoEditor.Interactions;
 using InnoEngine.Assets;
 using InnoEngine.Rendering;
 using RectInt = InnoEngine.Mathematics.RectInt;
+using Vector2 = InnoEngine.Mathematics.Vector2;
 using Vector4 = InnoEngine.Mathematics.Vector4;
 
 namespace Inno.Plugin.Rendering2D.Sprites;
@@ -122,10 +123,14 @@ public sealed class SpriteEditorPanel : EditorContentPanel
             AssetImportSettingsSnapshot snapshot = EditorAssets.GetChildSettings(path, SpriteChildContributor.ID);
             SpriteTextureSettings settings = snapshot.value as SpriteTextureSettings ?? new SpriteTextureSettings();
             bool writable = path.source == AssetSourceID.project;
-            var canvas = new SpriteCanvas(image);
+            var canvas = new SpriteCanvas(image) { Focusable = true };
             var list = new ListBox { MinHeight = 100, MaxHeight = 200 };
             var fields = new StackPanel { Spacing = 5 };
             var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
+            var mode = new ComboBox { ItemsSource = new[] { "Sprite Editor", "Custom Outline" }, SelectedIndex = 0 };
+            var generateOutline = new Button { Content = "Generate", IsVisible = false };
+            SpriteRegion whole = WholeRegion();
+            SpriteRegion[] activeRegions = settings.regions;
             var slice = new ComboBox
             {
                 ItemsSource = new[] { "Manual", "Grid by Cell Size", "Grid by Count", "Automatic" },
@@ -145,12 +150,14 @@ public sealed class SpriteEditorPanel : EditorContentPanel
                 Height = 550
             };
             var toolbar = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8) };
+            toolbar.Children.Add(mode);
             toolbar.Children.Add(slice);
             toolbar.Children.Add(horizontal);
             toolbar.Children.Add(vertical);
             toolbar.Children.Add(generate);
             toolbar.Children.Add(manual);
             toolbar.Children.Add(delete);
+            toolbar.Children.Add(generateOutline);
             toolbar.Children.Add(revert);
             toolbar.Children.Add(apply);
             Grid.SetColumnSpan(toolbar, 2);
@@ -164,6 +171,37 @@ public sealed class SpriteEditorPanel : EditorContentPanel
             grid.Children.Add(sidebar);
 
             RefreshRegions(settings.regions.FirstOrDefault()?.id ?? Guid.Empty);
+            mode.SelectionChanged += (
+                _,
+                _
+            ) =>
+            {
+                bool outlineMode = mode.SelectedIndex == 1;
+                canvas.OutlineMode = outlineMode;
+                canvas.EditOutline = outlineMode && writable;
+                slice.IsVisible = horizontal.IsVisible = vertical.IsVisible = !outlineMode;
+                generate.IsVisible = manual.IsVisible = delete.IsVisible = !outlineMode;
+                generateOutline.IsVisible = outlineMode;
+                RefreshRegions(canvas.Selection?.id ?? Guid.Empty);
+                status.Text = string.Empty;
+            };
+            generateOutline.Click += (
+                _,
+                _
+            ) => m_submit(() =>
+            {
+                if (canvas.Selection is not { } region) return;
+                try
+                {
+                    region.outlines = SpriteSlicing.GenerateOutlines(ReadSource(), region.rect);
+                    canvas.ResetVertex();
+                    status.Text = region.outlines.Length == 0 ? "This Sprite has no opaque pixels." : string.Empty;
+                }
+                catch (InvalidDataException error)
+                {
+                    status.Text = error.Message;
+                }
+            });
             list.SelectionChanged += (
                 _,
                 _
@@ -171,7 +209,7 @@ public sealed class SpriteEditorPanel : EditorContentPanel
             canvas.Pick = point =>
             {
                 int picked = Array.FindLastIndex(
-                    settings.regions,
+                    activeRegions,
                     region => point.X >= region.rect.left && point.X < region.rect.right
                               && point.Y >= region.rect.top && point.Y < region.rect.bottom
                 );
@@ -249,7 +287,14 @@ public sealed class SpriteEditorPanel : EditorContentPanel
                 _
             ) => m_submit(() =>
             {
-                settings.mode = SpriteImportMode.Multiple;
+                if (settings.mode == SpriteImportMode.Single && canvas.OutlineMode)
+                {
+                    settings.singleOutlines = whole.outlines;
+                }
+                else
+                {
+                    settings.mode = SpriteImportMode.Multiple;
+                }
                 try
                 {
                     bool imported = EditorAssets.SaveChildSettings(path, SpriteChildContributor.ID, settings, snapshot.fingerprint);
@@ -268,37 +313,60 @@ public sealed class SpriteEditorPanel : EditorContentPanel
             {
                 snapshot = EditorAssets.GetChildSettings(path, SpriteChildContributor.ID);
                 settings = snapshot.value as SpriteTextureSettings ?? new SpriteTextureSettings();
+                whole = WholeRegion();
                 RefreshRegions(canvas.Selection?.id ?? Guid.Empty);
                 status.Text = string.Empty;
             });
             return grid;
 
-            RectInt[] Automatic()
+            SpriteRegion WholeRegion() => new()
+            {
+                name = Path.GetFileNameWithoutExtension(path.localPath),
+                rect = new RectInt(0, 0, image.PixelSize.Width, image.PixelSize.Height),
+                pivot = settings.pivot,
+                outlines = settings.singleOutlines
+            };
+
+            RectInt[] Automatic() => SpriteSlicing.Automatic(ReadSource());
+
+            byte[] ReadSource()
             {
                 if (!Assets.TryLoad(path, out TextureAsset? source) || source is null)
                 {
                     throw new InvalidDataException("The source texture is unavailable.");
                 }
                 using ArtifactLease lease = Assets.AcquireArtifact(source.identity.persistentID, "source");
-                return SpriteSlicing.Automatic(lease.ReadAllBytes());
+                return lease.ReadAllBytes();
             }
 
             void RefreshRegions(Guid selected)
             {
-                list.ItemsSource = settings.regions.Select(region => region.name).ToArray();
-                list.SelectedIndex = Array.FindIndex(settings.regions, region => region.id == selected);
-                canvas.Regions = settings.regions;
+                activeRegions = canvas.OutlineMode && settings.mode == SpriteImportMode.Single ? [whole] : settings.regions;
+                list.ItemsSource = activeRegions.Select(region => region.name).ToArray();
+                int index = Array.FindIndex(activeRegions, region => region.id == selected);
+                list.SelectedIndex = index < 0 && activeRegions.Length > 0 ? 0 : index;
+                canvas.Regions = activeRegions;
                 ShowSelection();
             }
 
             void ShowSelection()
             {
                 int index = list.SelectedIndex;
-                canvas.Selection = index >= 0 && index < settings.regions.Length ? settings.regions[index] : null;
-                canvas.InvalidateVisual();
+                canvas.Selection = index >= 0 && index < activeRegions.Length ? activeRegions[index] : null;
+                canvas.ResetVertex();
+                generateOutline.IsEnabled = writable && canvas.Selection is not null;
                 fields.Children.Clear();
                 if (canvas.Selection is not { } region)
                 {
+                    return;
+                }
+                if (canvas.OutlineMode)
+                {
+                    fields.Children.Add(new TextBlock
+                    {
+                        Text = "Drag vertices to move them. Double-click an edge to add a vertex, or select a vertex and press Delete to remove it.",
+                        TextWrapping = TextWrapping.Wrap
+                    });
                     return;
                 }
                 var name = new TextBox { Text = region.name, IsReadOnly = !writable };
@@ -383,16 +451,28 @@ public sealed class SpriteEditorPanel : EditorContentPanel
         private static readonly IBrush LIGHT = new SolidColorBrush(Avalonia.Media.Color.FromRgb(57, 60, 66));
         private static readonly Pen OUTLINE = new(Brushes.LightSkyBlue);
         private static readonly Pen SELECTED = new(Brushes.Gold, 2);
+        private const double HANDLE_RADIUS = 6;
         private double m_zoom = 1;
         private Avalonia.Vector m_pan;
         private Point? m_drag;
+        private (SpriteOutline polygon, int index)? m_vertex;
+        private bool m_dragVertex;
 
         internal SpriteRegion[] Regions { get; set; } = [];
         internal SpriteRegion? Selection { get; set; }
         internal Action<Point>? Pick { get; set; }
+        internal bool OutlineMode { get; set; }
+        internal bool EditOutline { get; set; }
 
         private double Scale => Math.Clamp(Math.Min(Bounds.Width / image.PixelSize.Width, Bounds.Height / image.PixelSize.Height), 0.01, 8) * m_zoom;
         private Point Origin => new Point((Bounds.Width - image.PixelSize.Width * Scale) / 2, (Bounds.Height - image.PixelSize.Height * Scale) / 2) + m_pan;
+
+        internal void ResetVertex()
+        {
+            m_vertex = null;
+            m_dragVertex = false;
+            InvalidateVisual();
+        }
 
         public override void Render(DrawingContext context)
         {
@@ -415,7 +495,24 @@ public sealed class SpriteEditorPanel : EditorContentPanel
                 var box = new Rect(origin.X + rect.x * scale, origin.Y + rect.y * scale, rect.width * scale, rect.height * scale);
                 bool selected = ReferenceEquals(region, Selection);
                 context.DrawRectangle(null, selected ? SELECTED : OUTLINE, box);
-                if (selected)
+                if (selected && OutlineMode)
+                {
+                    foreach (SpriteOutline polygon in region.outlines)
+                    {
+                        for (int i = 0; i < polygon.vertices.Length; i++)
+                        {
+                            Point vertex = ToCanvas(region, polygon.vertices[i]);
+                            Point next = ToCanvas(region, polygon.vertices[(i + 1) % polygon.vertices.Length]);
+                            context.DrawLine(OUTLINE, vertex, next);
+                        }
+                        for (int i = 0; i < polygon.vertices.Length; i++)
+                        {
+                            IBrush brush = m_vertex == (polygon, i) ? Brushes.Gold : Brushes.LightSkyBlue;
+                            context.DrawEllipse(brush, null, ToCanvas(region, polygon.vertices[i]), 3, 3);
+                        }
+                    }
+                }
+                else if (selected)
                 {
                     var pivot = new Point(box.X + box.Width * region.pivot.x, box.Bottom - box.Height * region.pivot.y);
                     context.DrawEllipse(Brushes.Gold, null, pivot, 3, 3);
@@ -440,15 +537,31 @@ public sealed class SpriteEditorPanel : EditorContentPanel
             }
             else if (point.Properties.IsLeftButtonPressed)
             {
-                Avalonia.Vector delta = point.Position - Origin;
-                Pick?.Invoke(new Point(delta.X / Scale, delta.Y / Scale));
+                if (EditOutline && Selection is { } region && PickVertex(region, point.Position, args.ClickCount == 2))
+                {
+                    Focus();
+                    args.Pointer.Capture(this);
+                    m_dragVertex = true;
+                    InvalidateVisual();
+                }
+                else
+                {
+                    ResetVertex();
+                    Avalonia.Vector delta = point.Position - Origin;
+                    Pick?.Invoke(new Point(delta.X / Scale, delta.Y / Scale));
+                }
             }
             args.Handled = true;
         }
 
         protected override void OnPointerMoved(PointerEventArgs args)
         {
-            if (m_drag is { } previous)
+            if (m_dragVertex && Selection is { } region && m_vertex is { } vertex)
+            {
+                vertex.polygon.vertices[vertex.index] = ToRegion(region, args.GetPosition(this));
+                InvalidateVisual();
+            }
+            else if (m_drag is { } previous)
             {
                 Point position = args.GetPosition(this);
                 m_pan += position - previous;
@@ -460,13 +573,30 @@ public sealed class SpriteEditorPanel : EditorContentPanel
         protected override void OnPointerReleased(PointerReleasedEventArgs args)
         {
             m_drag = null;
+            m_dragVertex = false;
             if (args.Pointer.Captured == this)
             {
                 args.Pointer.Capture(null);
             }
         }
 
-        protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs args) => m_drag = null;
+        protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs args)
+        {
+            m_drag = null;
+            m_dragVertex = false;
+        }
+
+        protected override void OnKeyDown(KeyEventArgs args)
+        {
+            base.OnKeyDown(args);
+            if (EditOutline && args.Key == Key.Delete && m_vertex is { } vertex && vertex.polygon.vertices.Length > 3)
+            {
+                Vector2[] vertices = vertex.polygon.vertices;
+                vertex.polygon.vertices = [..vertices.AsSpan(0, vertex.index), ..vertices.AsSpan(vertex.index + 1)];
+                ResetVertex();
+                args.Handled = true;
+            }
+        }
 
         protected override void OnPointerWheelChanged(PointerWheelEventArgs args)
         {
@@ -476,6 +606,72 @@ public sealed class SpriteEditorPanel : EditorContentPanel
             m_pan += position - (Origin + offset * Scale);
             InvalidateVisual();
             args.Handled = true;
+        }
+
+        private Point ToCanvas(
+            SpriteRegion region,
+            Vector2 vertex
+        ) => Origin + new Avalonia.Vector((region.rect.x + vertex.x) * Scale, (region.rect.bottom - vertex.y) * Scale);
+
+        private Vector2 ToRegion(
+            SpriteRegion region,
+            Point position
+        ) {
+            Avalonia.Vector offset = (position - Origin) / Scale;
+            return new Vector2(
+                (float)Math.Clamp(offset.X - region.rect.x, 0, region.rect.width),
+                (float)Math.Clamp(region.rect.bottom - offset.Y, 0, region.rect.height)
+            );
+        }
+
+        private bool PickVertex(
+            SpriteRegion region,
+            Point position,
+            bool insert
+        ) {
+            double nearest = HANDLE_RADIUS * HANDLE_RADIUS;
+            m_vertex = null;
+            foreach (SpriteOutline polygon in region.outlines)
+            {
+                for (int i = 0; i < polygon.vertices.Length; i++)
+                {
+                    Avalonia.Vector delta = position - ToCanvas(region, polygon.vertices[i]);
+                    if (delta.SquaredLength < nearest)
+                    {
+                        nearest = delta.SquaredLength;
+                        m_vertex = (polygon, i);
+                    }
+                }
+            }
+            if (m_vertex is not null || !insert) return m_vertex is not null;
+
+            Point projection = default;
+            foreach (SpriteOutline polygon in region.outlines)
+            {
+                for (int i = 0; i < polygon.vertices.Length; i++)
+                {
+                    Point start = ToCanvas(region, polygon.vertices[i]);
+                    Avalonia.Vector edge = ToCanvas(region, polygon.vertices[(i + 1) % polygon.vertices.Length]) - start;
+                    if (edge.SquaredLength == 0) continue;
+                    Avalonia.Vector toPointer = position - start;
+                    double t = Math.Clamp((edge.X * toPointer.X + edge.Y * toPointer.Y) / edge.SquaredLength, 0, 1);
+                    Point candidate = start + edge * t;
+                    Avalonia.Vector delta = candidate - position;
+                    double distance = delta.SquaredLength;
+                    if (distance < nearest)
+                    {
+                        nearest = distance;
+                        projection = candidate;
+                        m_vertex = (polygon, i + 1);
+                    }
+                }
+            }
+            if (m_vertex is not { } vertex) return false;
+            Vector2[] vertices = vertex.polygon.vertices;
+            vertex.polygon.vertices = [
+                ..vertices.AsSpan(0, vertex.index), ToRegion(region, projection), ..vertices.AsSpan(vertex.index)
+            ];
+            return true;
         }
     }
 }

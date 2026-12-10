@@ -29,6 +29,12 @@ public sealed class SpriteTextureSettings : ISerializable
     public Vector2 pivot { get; set; } = new(0.5f, 0.5f);
 
     /// <summary>
+    /// Gets or sets the custom outlines for the whole-image Sprite in Single mode.
+    /// </summary>
+    [SerializableProperty]
+    public SpriteOutline[] singleOutlines { get; set; } = [];
+
+    /// <summary>
     /// Gets or sets the regions published in Multiple mode.
     /// </summary>
     [SerializableProperty]
