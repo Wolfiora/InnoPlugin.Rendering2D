@@ -56,6 +56,12 @@ if grep -Eq "BGFX FATAL|Unhandled exception|Teardown failure|unknown stable type
     exit 1
 fi
 
+"$dotnet_command" build "$project_root/Inno.Rendering2D.Editor.Presentation.csproj" \
+    -p:NuGetAudit=false \
+    --disable-build-servers \
+    -m:1 \
+    -warnaserror
+
 (
     cd "$engine_root"
     "$dotnet_command" build "$build_project" --disable-build-servers -m:1 -nr:false -p:UseSharedCompilation=false
@@ -67,12 +73,6 @@ compiler_assembly="$(
 compiler_assembly="${compiler_assembly//$'\r'/}"
 "$dotnet_command" "$compiler_assembly" scripts --engine-root "$engine_root" \
     --dotnet "$dotnet_command" --project "$project_root" --output "$project_root/Library/Validation/Scripts" --ide
-
-"$dotnet_command" build "$project_root/Inno.EditorScripts.csproj" \
-    -p:NuGetAudit=false \
-    --disable-build-servers \
-    -m:1 \
-    -warnaserror
 
 echo "Rendering2D Metal GPU validation passed. Log: $validation_log"
 

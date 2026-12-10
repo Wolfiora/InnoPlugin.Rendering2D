@@ -1,17 +1,14 @@
 using System;
 using System.IO;
-using System.Numerics;
+using Inno.Assets;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
-using Inno.Editor.Rendering;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
-using Inno.Rendering;
-using Inno.Rendering.Assets;
 using Xunit;
 
 namespace Inno.Plugin.Rendering2D.Tests;
@@ -44,7 +41,7 @@ public sealed class DocumentLifecycleTests
             placeholder.Dispose();
 
             // There is deliberately no Asset Pipeline or native UI context during registry activation.
-            using (var first = new Rendering2DAssetDocumentModule(runtime.interactions, new UnavailablePreviews()))
+            using (var first = new Rendering2DAssetDocumentModule())
             {
                 first.Start(context);
                 Assert.True(retained.isProviderAvailable);
@@ -52,11 +49,16 @@ public sealed class DocumentLifecycleTests
                 Assert.Equal("frozen neutral draft", retained.viewParameters["draft"]);
                 Assert.Equal("Flight", retained.title);
                 _ = documents.Open("Assets/Map.itilemap2d", Guid.NewGuid());
+                string installedPath = new AssetPath(
+                    new AssetSourceID("installed"),
+                    "Assets/Flight.ispriteanimation2d"
+                ).ToString();
+                Assert.Throws<InvalidOperationException>(() => documents.Open(installedPath));
                 first.Stop(context);
                 Assert.False(retained.isProviderAvailable);
             }
 
-            using var replacement = new Rendering2DAssetDocumentModule(runtime.interactions, new UnavailablePreviews());
+            using var replacement = new Rendering2DAssetDocumentModule();
             replacement.Start(context);
             Assert.True(retained.isProviderAvailable);
             Assert.Equal(2, documents.documents.Count);
@@ -80,30 +82,4 @@ public sealed class DocumentLifecycleTests
         public override bool Revert(EditorDocumentContext context) => throw new InvalidOperationException("Candidate assets are unavailable.");
     }
 
-    private sealed class UnavailablePreviews : IEditorPreviewService
-    {
-        public uint deviceGeneration => throw Unavailable();
-        public bool TryRender(
-            EditorViewportComposition composition,
-            out EditorPreviewHandle handle
-        ) => throw Unavailable();
-        public void ReleaseRendered(string viewportId) => throw Unavailable();
-        public bool TryGetTexture(
-            TextureAsset texture,
-            out EditorPreviewHandle handle
-        ) => throw Unavailable();
-        public bool TryGetTextureArtifact(
-            RenderTextureArtifactReference texture,
-            int pixelWidth,
-            int pixelHeight,
-            out EditorPreviewHandle handle
-        ) => throw Unavailable();
-        public void Draw(
-            EditorPreviewHandle handle,
-            Vector2 logicalSize
-        ) => throw Unavailable();
-        public bool Release(EditorPreviewHandle handle) => throw Unavailable();
-        public void ReleaseAll() => throw Unavailable();
-        private static InvalidOperationException Unavailable() => new("A candidate registration must not use presentation services.");
-    }
 }

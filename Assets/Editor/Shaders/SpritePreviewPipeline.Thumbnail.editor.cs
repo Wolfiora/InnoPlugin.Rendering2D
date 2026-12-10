@@ -1,4 +1,5 @@
 using System;
+using InnoEditor.Rendering;
 using InnoEngine.Assets;
 using InnoEngine.Mathematics;
 using InnoEngine.Rendering;
@@ -7,20 +8,53 @@ namespace Inno.Plugin.Rendering2D;
 
 public sealed partial class SpritePreviewPipeline
 {
-    private ThumbnailGeometry? m_thumbnailGeometry;
-    private byte[] m_thumbnailInstances = [];
-    private long m_thumbnailRevision;
-
     internal static RenderDataChannelID thumbnailChannel => new(pipelineId + "/thumbnail");
+
+    /// <summary>
+    /// Creates an isolated preview composition for an assigned sprite.
+    /// </summary>
+    /// <param name="viewportID">
+    /// Consumer-owned viewport identity.
+    /// </param>
+    /// <param name="pipeline">
+    /// Stable pipeline configuration for this viewport.
+    /// </param>
+    /// <param name="sprite">
+    /// Sprite to render.
+    /// </param>
+    /// <param name="pixels">
+    /// Positive square target size in pixels.
+    /// </param>
+    /// <returns>
+    /// Frame-local composition for the Editor preview service.
+    /// </returns>
+    public static EditorViewportComposition CreateThumbnail(
+        string viewportID,
+        RenderPipelineAsset pipeline,
+        SpriteReference2D sprite,
+        int pixels
+    ) {
+        var data = new RenderFrameData();
+        data.Set(thumbnailChannel, new SpriteThumbnailRequest(sprite));
+        return new EditorViewportComposition(
+            viewportID,
+            pixels,
+            pixels,
+            RenderTextureFormat.RGBA8,
+            [new EditorViewportLayer(viewportID, pipeline, data, 0)]
+        );
+    }
 
     private bool TryPrepareThumbnail(
         RenderPipelineContext context,
         SpriteThumbnailRequest request,
         out RenderMaterialPass? material,
-        out PersistentTextureHandle texture
+        out PersistentTextureHandle texture,
+        out ReadOnlyMemory<byte> instanceBytes
     ) {
         material = null;
         texture = default;
+        instanceBytes = default;
         SpriteReference2D sprite = request.sprite;
         SpriteRegion2D region;
         if (sprite.atlas is SpriteAtlas2DAsset atlas)
@@ -54,22 +88,16 @@ public sealed partial class SpritePreviewPipeline
         float scale = 1.8f / largest;
         float left = -region.sourceSizePixels.x * scale * 0.5f + region.trimOffsetPixels.x * scale;
         float bottom = -region.sourceSizePixels.y * scale * 0.5f + region.trimOffsetPixels.y * scale;
-        var geometry = new ThumbnailGeometry(
-            left,
-            bottom,
-            left + region.trimmedSizePixels.x * scale,
-            bottom + region.trimmedSizePixels.y * scale,
-            MapUv(region, 0f, 0f),
-            MapUv(region, 1f, 0f),
-            MapUv(region, 0f, 1f)
-        );
-        if (m_thumbnailGeometry != geometry)
-        {
-            m_thumbnailGeometry = geometry;
-            m_thumbnailRevision++;
-            m_thumbnailInstances = Floats([geometry.left, geometry.bottom, geometry.right, geometry.bottom, geometry.left, geometry.top, geometry.bottomLeft.x, geometry.bottomLeft.y, geometry.bottomRight.x, geometry.bottomRight.y, geometry.topLeft.x, geometry.topLeft.y, 0, 0, 0, 0, 1, 1, 1, 1]);
-        }
-
+        float right = left + region.trimmedSizePixels.x * scale;
+        float top = bottom + region.trimmedSizePixels.y * scale;
+        Vector2 bottomLeft = MapUv(region, 0f, 0f);
+        Vector2 bottomRight = MapUv(region, 1f, 0f);
+        Vector2 topLeft = MapUv(region, 0f, 1f);
+        instanceBytes = Floats([
+            left, bottom, right, bottom, left, top,
+            bottomLeft.x, bottomLeft.y, bottomRight.x, bottomRight.y, topLeft.x, topLeft.y,
+            0, 0, 0, 0, 1, 1, 1, 1
+        ]);
         return true;
     }
 
@@ -78,13 +106,6 @@ public sealed partial class SpritePreviewPipeline
         float x,
         float y
     ) => region.rotatedClockwise ? new Vector2(region.uvRect.x + y * region.uvRect.width, region.uvRect.y + x * region.uvRect.height) : new Vector2(region.uvRect.x + x * region.uvRect.width, region.uvRect.y + (1f - y) * region.uvRect.height);
-    private readonly record struct ThumbnailGeometry(
-        float left,
-        float bottom,
-        float right,
-        float top,
-        Vector2 bottomLeft,
-        Vector2 bottomRight,
-        Vector2 topLeft
-    );
 }
+
+internal sealed record SpriteThumbnailRequest(SpriteReference2D sprite);

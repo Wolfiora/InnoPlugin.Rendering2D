@@ -1,11 +1,5 @@
 using System;
-using InnoEditor.Assets;
-using InnoEditor.Core;
-using InnoEditor.ImGui;
-using InnoEditor.Inspection;
-using InnoEditor.Inspection.ImGui;
 using InnoEditor.Interactions;
-using InnoEditor.Rendering;
 using InnoEngine.Assets;
 
 namespace Inno.Plugin.Rendering2D;
@@ -13,76 +7,104 @@ namespace Inno.Plugin.Rendering2D;
 /// <summary>
 /// Registers stable document ownership; typed drafts hydrate only after candidate publication.
 /// </summary>
-/// <param name="interactions">
-/// Editor-owned documents, History and selection coordinator.
-/// </param>
-/// <param name="previews">
-/// Editor-owned generation-scoped preview service.
-/// </param>
 [EditorModule("rendering2d.asset-documents", order: 400)]
-public sealed class Rendering2DAssetDocumentModule(
-    EditorInteractions interactions,
-    IEditorPreviewService previews
-) : EditorModule
+public sealed class Rendering2DAssetDocumentModule : EditorModule
 {
     private IDisposable? m_registration;
     private Rendering2DAssetDocumentProvider? m_provider;
 
-    internal void DrawAnimationWorkspace(
-        string path,
-        Guid assetId
-    ) {
-        if (m_provider is null)
-            return;
-        EditorDocumentContext document = interactions.documents.Open(path, assetId);
-        m_provider.DrawInspectorHeader(document);
-        interactions.TryGetModule<Rendering2DSpritePreviewModule>(out var thumbnails);
-        m_provider.DrawAnimationWorkspace(document, thumbnails);
-    }
+    /// <summary>
+    /// Reads a detached copy of the active draft for the given document.
+    /// </summary>
+    /// <typeparam name="TAsset">
+    /// The document's native asset type.
+    /// </typeparam>
+    /// <param name="documentID">
+    /// Open Project document owned by this provider.
+    /// </param>
+    /// <returns>
+    /// An asset copy that cannot change the draft unless submitted in an edit.
+    /// </returns>
+    public TAsset ReadDraft<TAsset>(Guid documentID) where TAsset : AssetObject
+        => Provider().Read<TAsset>(documentID);
 
-    internal void DrawInspectorHeader(
-        InspectionDrawContext context,
-        AssetObject asset
-    ) {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(asset);
-        Rendering2DAssetDocumentProvider provider = m_provider ?? throw new InvalidOperationException("The 2D asset document provider is unavailable.");
-        EditorDocumentContext document = interactions.documents.Open(asset.assetPath.ToString(), asset.identity.persistentID);
-        provider.DrawInspectorHeader(document);
-    }
+    /// <summary>
+    /// Applies one detached edit and records its native snapshots in shared History.
+    /// </summary>
+    /// <typeparam name="TAsset">
+    /// The document's native asset type.
+    /// </typeparam>
+    /// <param name="documentID">
+    /// Open Project document owned by this provider.
+    /// </param>
+    /// <param name="name">
+    /// Author-facing description of the edit.
+    /// </param>
+    /// <param name="edit">
+    /// Mutates a detached copy of the current draft.
+    /// </param>
+    /// <param name="mergeKey">
+    /// Optional History merge key for successive edits to the same field.
+    /// </param>
+    public void EditDraft<TAsset>(
+        Guid documentID,
+        string name,
+        Action<TAsset> edit,
+        string? mergeKey = null
+    ) where TAsset : AssetObject => Provider().Edit(documentID, name, edit, mergeKey);
 
-    internal void DrawInspectorHeader(
-        InspectionDrawContext context,
-        AssetFileEntry source
-    ) {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(source);
-        Rendering2DAssetDocumentProvider provider = m_provider ?? throw new InvalidOperationException("The 2D asset document provider is unavailable.");
-        EditorDocumentContext document = interactions.documents.Open(source.assetPath.ToString(), Guid.Empty);
-        provider.DrawInspectorHeader(document);
-    }
+    /// <summary>
+    /// Stages a detached edit as part of a continuous gesture.
+    /// </summary>
+    /// <typeparam name="TAsset">
+    /// The document's native asset type.
+    /// </typeparam>
+    /// <param name="documentID">
+    /// Open Project document owned by this provider.
+    /// </param>
+    /// <param name="owner">
+    /// A unique identity shared by updates of this gesture.
+    /// </param>
+    /// <param name="name">
+    /// Author-facing description of the gesture.
+    /// </param>
+    /// <param name="edit">
+    /// Mutates a detached copy of the current draft.
+    /// </param>
+    public void UpdateGesture<TAsset>(
+        Guid documentID,
+        Guid owner,
+        string name,
+        Action<TAsset> edit
+    ) where TAsset : AssetObject => Provider().UpdateGesture(documentID, owner, name, edit);
 
-    internal void DrawInspector(
-        InspectionDrawContext context,
-        AssetObject asset
-    ) {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(asset);
-        Rendering2DAssetDocumentProvider provider = m_provider ?? throw new InvalidOperationException("The 2D asset document provider is unavailable.");
-        EditorDocumentContext document = interactions.documents.Open(asset.assetPath.ToString(), asset.identity.persistentID);
-        provider.DrawInspector(document, context);
-    }
+    /// <summary>
+    /// Records a gesture's accumulated draft changes as one History entry.
+    /// </summary>
+    /// <param name="documentID">
+    /// Open Project document owned by this provider.
+    /// </param>
+    /// <param name="owner">
+    /// Identity used when staging the gesture.
+    /// </param>
+    public void CompleteGesture(
+        Guid documentID,
+        Guid owner
+    ) => m_provider?.CompleteGesture(documentID, owner);
 
-    internal void DrawInspector(
-        InspectionDrawContext context,
-        AssetFileEntry source
-    ) {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(source);
-        Rendering2DAssetDocumentProvider provider = m_provider ?? throw new InvalidOperationException("The 2D asset document provider is unavailable.");
-        EditorDocumentContext document = interactions.documents.Open(source.assetPath.ToString(), Guid.Empty);
-        provider.DrawInspector(document, context);
-    }
+    /// <summary>
+    /// Gets the latest failure from saving this document, if any.
+    /// </summary>
+    /// <param name="documentID">
+    /// Open Project document owned by this provider.
+    /// </param>
+    /// <returns>
+    /// Author-facing validation or save failure, or null.
+    /// </returns>
+    public string? GetSaveError(Guid documentID) => m_provider?.SaveError(documentID);
+
+    private Rendering2DAssetDocumentProvider Provider()
+        => m_provider ?? throw new InvalidOperationException("The 2D document provider is unavailable.");
 
     internal EditorHistoryAvailability QueryHistory(
         EditorHistoryChange change,
@@ -102,12 +124,13 @@ public sealed class Rendering2DAssetDocumentModule(
     protected override void OnStart(EditorContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        m_provider = new Rendering2DAssetDocumentProvider(interactions.documents, previews, interactions.history);
-        m_registration = interactions.documents.RegisterProvider(m_provider);
+        var provider = new Rendering2DAssetDocumentProvider(context.documents, context.history);
+        m_registration = context.documents.RegisterProvider(provider);
+        m_provider = provider;
     }
 
     /// <inheritdoc />
-    protected override void OnUpdate(EditorContext context) => m_provider?.CompleteGestures();
+    protected override void OnUpdate(EditorContext context) => m_provider?.CompleteInactiveGestures();
 
     /// <inheritdoc />
     protected override void OnStop(EditorContext context)

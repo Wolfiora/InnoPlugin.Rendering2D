@@ -192,11 +192,11 @@ public sealed class TilemapHistoryHandler2D : EditorHistoryHandler
                 stroke.Undo(tilemap);
             else
                 stroke.Redo(tilemap);
-            foreach (EditorDocumentContext document in context.interactions.documents.documents)
+            foreach (EditorDocumentContext document in context.editor.documents.documents)
             {
                 if (document.assetID == assetId || string.Equals(document.assetPath, path, StringComparison.Ordinal))
                 {
-                    context.interactions.documents.SetDirty(document.documentID);
+                    context.editor.documents.SetDirty(document.documentID);
                 }
             }
 

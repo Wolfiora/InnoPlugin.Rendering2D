@@ -3,20 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using InnoEditor.Assets;
-using InnoEditor.Core;
-using InnoEditor.ImGui;
-using InnoEditor.Inspection;
-using InnoEditor.Inspection.ImGui;
 using InnoEditor.Interactions;
-using InnoEditor.Rendering;
 using InnoEngine.Assets;
-using InnoEngine.Core;
-using InnoEngine.Rendering;
 
 namespace Inno.Plugin.Rendering2D;
 internal sealed partial class Rendering2DAssetDocumentProvider(
     IEditorDocumentService documents,
-    IEditorPreviewService previews,
     IEditorHistory history
 ) : EditorDocumentProvider
 {
@@ -25,67 +17,30 @@ internal sealed partial class Rendering2DAssetDocumentProvider(
     private readonly Dictionary<Guid, byte[]> m_baselines = [];
     private readonly Dictionary<Guid, byte[]> m_snapshots = [];
     private readonly Dictionary<Guid, string> m_errors = [];
+    private readonly Dictionary<Guid, Gesture> m_gestures = [];
+    private ulong m_update;
     public override string id => Rendering2DIds.assetDocumentProvider;
 
     // Revert replaces the draft from source and records the change in shared History without writing files.
     public override bool supportsRevert => true;
 
-    public override bool CanOpen(string assetPath) => Supports(Path.GetExtension(assetPath));
-    internal void CompleteGestures(bool force = false)
+    public override bool CanOpen(string assetPath)
     {
-        if (!m_drafts.Values.Any(draft => draft.isEditing))
-            return;
-        foreach (EditorDocumentContext document in documents.documents)
+        AssetPath path;
+        try
         {
-            if (m_drafts.TryGetValue(document.documentID, out Draft? draft) && (force || Time.frameCount > draft.lastDrawnFrame + 1) && draft.CompleteGesture() is byte[] before)
-                RecordApplied(document, draft, before, "Edit 2D Asset Gesture");
+            path = AssetPath.Parse(assetPath);
         }
-    }
-
-    internal void RetireGestures()
-    {
-        // The candidate may already own the type cache here. Retire with frozen bytes only.
-        foreach (EditorDocumentContext context in documents.documents)
+        catch (ArgumentException)
         {
-            if (!m_drafts.TryGetValue(context.documentID, out Draft? draft) || draft.TakeGestureBefore() is not byte[] before)
-                continue;
-            byte[] after = m_snapshots[context.documentID];
-            if (before.AsSpan().SequenceEqual(after))
-                continue;
-            var data = new ChangeData(context.documentID, context.assetPath, before, after);
-            var change = new EditorHistoryChange(Rendering2DIds.assetDraftHistory, EditorHistoryPayload.FromBytes(EncodeChange(data)));
-            try
-            {
-                history.RecordApplied("Edit 2D Asset Gesture", change);
-            }
-            catch
-            {
-                change.Dispose();
-                throw;
-            }
+            return false;
         }
+        string extension = Path.GetExtension(path.localPath);
+        return path.source == AssetSourceID.project && Array.Exists(
+            S_EXTENSIONS,
+            value => string.Equals(value, extension, StringComparison.OrdinalIgnoreCase)
+        );
     }
-
-    internal void DrawAnimationWorkspace(
-        EditorDocumentContext context,
-        Rendering2DSpritePreviewModule? thumbnails
-    ) {
-        if (!m_drafts.ContainsKey(context.documentID))
-            EnsureDraft(context);
-        if (m_drafts[context.documentID] is not AnimationDraft animation)
-            return;
-        bool readOnly = AssetPath.Parse(context.assetPath).source != AssetSourceID.project;
-        animation.lastDrawnFrame = Time.frameCount;
-        animation.DrawWorkspace(previews, new InspectorDraftEdits(this, context, animation, readOnly), readOnly);
-        animation.DrawPreview(thumbnails);
-        if (animation.isEditing)
-            SynchronizeState(context, animation);
-        EditorUISession.current.widgets.Hint("The selected frame is shared with the Inspector. Assign its Sprite there. Save publishes the source; preview never dispatches gameplay events.");
-        if (m_errors.TryGetValue(context.documentID, out string? error))
-            EditorUISession.current.widgets.Hint("Cannot save: " + error);
-    }
-
-    internal static bool Supports(string extension) => Array.Exists(S_EXTENSIONS, value => string.Equals(value, extension, StringComparison.OrdinalIgnoreCase));
     public override void Open(EditorDocumentContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -94,6 +49,8 @@ internal sealed partial class Rendering2DAssetDocumentProvider(
 
     private void EnsureDraft(EditorDocumentContext context)
     {
+        if (!CanOpen(context.assetPath))
+            throw new InvalidOperationException("Only Project sources can have an editable 2D draft.");
         if (m_drafts.ContainsKey(context.documentID))
             return;
         Draft draft = CreateDraft(context);
@@ -111,60 +68,102 @@ internal sealed partial class Rendering2DAssetDocumentProvider(
         SynchronizeSnapshot(context, current);
     }
 
-    internal void DrawInspector(
-        EditorDocumentContext context,
-        InspectionDrawContext inspection
-    ) {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(inspection);
-        if (!m_drafts.TryGetValue(context.documentID, out Draft? draft))
-        {
-            EnsureDraft(context);
-            draft = m_drafts[context.documentID];
-        }
-
-        bool readOnly = AssetPath.Parse(context.assetPath).source != AssetSourceID.project;
-        if (EditorUISession.current.widgets.SectionHeader("Asset", "The source remains authoritative. Save publishes draft changes through the normal asset import path."))
-        {
-            EditorUISession.current.widgets.Hint(context.isDirty ? "Unsaved changes · runtime content unchanged" : "Saved source");
-            if (readOnly)
-                EditorUISession.current.widgets.Hint("Installed Plugin asset · copy to the project to edit");
-            if (m_errors.TryGetValue(context.documentID, out string? failure))
-                EditorUISession.current.widgets.Hint("Cannot save: " + failure);
-        }
-
-        draft.lastDrawnFrame = Time.frameCount;
-        var edits = new InspectorDraftEdits(this, context, draft, readOnly);
-        draft.DrawInspector(inspection, previews, edits, readOnly);
-        if (draft.isEditing)
-            SynchronizeState(context, draft);
-    }
-
-    internal void DrawInspectorHeader(EditorDocumentContext context)
+    internal TAsset Read<TAsset>(Guid id) where TAsset : AssetObject
     {
-        ArgumentNullException.ThrowIfNull(context);
-        if (!m_drafts.ContainsKey(context.documentID))
-            EnsureDraft(context);
-        bool readOnly = AssetPath.Parse(context.assetPath).source != AssetSourceID.project;
-        ImGui.BeginDisabled(readOnly);
-        try
+        EditorDocumentContext context = RequireDocument(id);
+        EnsureDraft(context);
+        return EditorAssets.DecodeNative<TAsset>(m_snapshots[id]);
+    }
+
+    internal string? SaveError(Guid id) => m_errors.GetValueOrDefault(id);
+
+    internal void Edit<TAsset>(
+        Guid id,
+        string name,
+        Action<TAsset> edit,
+        string? mergeKey
+    ) where TAsset : AssetObject {
+        EditorDocumentContext context = RequireDocument(id);
+        CompleteGesture(context);
+        TAsset value = Read<TAsset>(id);
+        byte[] before = m_snapshots[id];
+        edit(value);
+        Draft draft = m_drafts[id];
+        draft.Restore(EditorAssets.EncodeNative(value));
+        RecordApplied(context, draft, before, name, mergeKey);
+    }
+
+    internal void UpdateGesture<TAsset>(
+        Guid id,
+        Guid owner,
+        string name,
+        Action<TAsset> edit
+    ) where TAsset : AssetObject {
+        EditorDocumentContext context = RequireDocument(id);
+        if (m_gestures.TryGetValue(id, out Gesture? active) && active.owner != owner)
+            CompleteGesture(context);
+        TAsset value = Read<TAsset>(id);
+        byte[] before = m_snapshots[id];
+        edit(value);
+        Draft draft = m_drafts[id];
+        draft.Restore(EditorAssets.EncodeNative(value));
+        byte[] after = draft.Capture();
+        SynchronizeSnapshot(context, after);
+        m_gestures[id] = (m_gestures.GetValueOrDefault(id) ?? new Gesture(owner, name, before, 0))
+            with { updatedFrame = m_update };
+    }
+
+    internal void CompleteGesture(
+        Guid id,
+        Guid owner
+    ) {
+        if (m_gestures.TryGetValue(id, out Gesture? active) && active.owner == owner)
+            CompleteGesture(RequireDocument(id));
+    }
+
+    internal void CompleteInactiveGestures()
+    {
+        m_update++;
+        foreach (EditorDocumentContext context in documents.documents)
         {
-            if (ImGui.Button("Save"))
-                _ = documents.Save(context.documentID);
-            ImGui.SameLine();
-            if (ImGui.Button("Revert"))
-                _ = documents.Revert(context.documentID);
-        }
-        finally
-        {
-            ImGui.EndDisabled();
+            if (m_gestures.TryGetValue(context.documentID, out Gesture? gesture)
+                && m_update - gesture.updatedFrame > 1)
+                CompleteGesture(context);
         }
     }
+
+    internal void RetireGestures()
+    {
+        // The candidate may already own the type cache. Record only frozen bytes.
+        foreach (EditorDocumentContext context in documents.documents)
+        {
+            if (m_gestures.Remove(context.documentID, out Gesture? gesture))
+                RecordFrozen(context, gesture.before, m_snapshots[context.documentID], gesture.name, null);
+        }
+    }
+
+    private EditorDocumentContext RequireDocument(Guid id)
+        => documents.documents.FirstOrDefault(document => document.documentID == id
+            && document.providerID == this.id && document.isProviderAvailable)
+            ?? throw new InvalidOperationException("The 2D document is no longer open.");
+
+    private void CompleteGesture(EditorDocumentContext context)
+    {
+        if (m_gestures.Remove(context.documentID, out Gesture? gesture))
+            RecordApplied(context, m_drafts[context.documentID], gesture.before, gesture.name);
+    }
+
+    private sealed record Gesture(
+        Guid owner,
+        string name,
+        byte[] before,
+        ulong updatedFrame
+    );
 
     public override bool Save(EditorDocumentContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        CompleteGestures(force: true);
+        CompleteGesture(context);
         EnsureDraft(context);
         if (!m_drafts.TryGetValue(context.documentID, out Draft? draft))
             return false;
@@ -191,6 +190,7 @@ internal sealed partial class Rendering2DAssetDocumentProvider(
     public override bool Revert(EditorDocumentContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        CompleteGesture(context);
         EnsureDraft(context);
         byte[] before = m_snapshots[context.documentID];
         Draft replacement = CreateDraft(context);
@@ -208,6 +208,7 @@ internal sealed partial class Rendering2DAssetDocumentProvider(
         _ = m_baselines.Remove(context.documentID);
         _ = m_snapshots.Remove(context.documentID);
         _ = m_errors.Remove(context.documentID);
+        _ = m_gestures.Remove(context.documentID);
     }
 
     internal EditorHistoryAvailability QueryHistory(
@@ -217,9 +218,9 @@ internal sealed partial class Rendering2DAssetDocumentProvider(
         try
         {
             ChangeData data = DecodeChange(change);
-            if (!m_drafts.TryGetValue(data.documentId, out Draft? draft))
+            if (!m_drafts.ContainsKey(data.documentId))
                 return EditorHistoryAvailability.Unavailable($"Reopen '{data.assetPath}' to use its History.");
-            if (draft.isEditing)
+            if (m_gestures.ContainsKey(data.documentId))
                 return EditorHistoryAvailability.Unavailable("Finish the current 2D gesture before using History.");
             return EditorHistoryAvailability.Available();
         }
@@ -298,26 +299,45 @@ internal sealed partial class Rendering2DAssetDocumentProvider(
         byte[] after = draft.Capture();
         if (before.AsSpan().SequenceEqual(after))
             return;
-        var data = new ChangeData(context.documentID, context.assetPath, before, after);
-        var change = new EditorHistoryChange(Rendering2DIds.assetDraftHistory, EditorHistoryPayload.FromBytes(EncodeChange(data)), mergeKey);
         try
         {
             SynchronizeSnapshot(context, after);
-            history.RecordApplied(name, change);
+            RecordFrozen(context, before, after, name, mergeKey);
         }
         catch
         {
-            change.Dispose();
             draft.Restore(before);
             SynchronizeSnapshot(context, before);
             throw;
         }
     }
 
-    private void SynchronizeState(
+    private void RecordFrozen(
         EditorDocumentContext context,
-        Draft draft
-    ) => SynchronizeSnapshot(context, draft.Capture());
+        byte[] before,
+        byte[] after,
+        string name,
+        string? mergeKey
+    ) {
+        if (before.AsSpan().SequenceEqual(after))
+            return;
+        var data = new ChangeData(context.documentID, context.assetPath, before, after);
+        var change = new EditorHistoryChange(
+            Rendering2DIds.assetDraftHistory,
+            EditorHistoryPayload.FromBytes(EncodeChange(data)),
+            mergeKey
+        );
+        try
+        {
+            history.RecordApplied(name, change);
+        }
+        catch
+        {
+            change.Dispose();
+            throw;
+        }
+    }
+
     private void SynchronizeSnapshot(
         EditorDocumentContext context,
         byte[] current
@@ -411,98 +431,8 @@ internal sealed partial class Rendering2DAssetDocumentProvider(
 
     private abstract class Draft
     {
-        internal long lastDrawnFrame;
-        internal virtual bool isEditing => false;
-
-        internal virtual byte[]? CompleteGesture() => null;
-        internal virtual byte[]? TakeGestureBefore() => null;
         internal abstract byte[] Capture();
         internal abstract void Restore(byte[] bytes);
-        internal abstract bool Draw(IEditorPreviewService previews);
         internal abstract bool Save(AssetPath path);
-        internal virtual void DrawInspector(
-            InspectionDrawContext context,
-            IEditorPreviewService previews,
-            IInspectionPropertyEditService edits,
-            bool readOnly
-        ) {
-            byte[] before = ((InspectorDraftEdits)edits).current;
-            if (!readOnly)
-            {
-                try
-                {
-                    if (Draw(previews))
-                        ((InspectorDraftEdits)edits).RecordApplied(before, "Edit 2D Asset");
-                }
-                catch
-                {
-                    Restore(before);
-                    throw;
-                }
-            }
-            else if (readOnly)
-            {
-                ImGui.BeginDisabled();
-                try
-                {
-                    _ = Draw(previews);
-                }
-                finally
-                {
-                    ImGui.EndDisabled();
-                }
-            }
-        }
-    }
-
-    private sealed class InspectorDraftEdits(
-        Rendering2DAssetDocumentProvider provider,
-        EditorDocumentContext context,
-        Draft draft,
-        bool readOnly
-    ) : IInspectionPropertyEditService
-    {
-        internal byte[] current => provider.m_snapshots[context.documentID];
-
-        /// <inheritdoc />
-        public object? CreateDraft(
-            object owner,
-            string propertyName,
-            object? value
-        ) => value;
-
-        /// <inheritdoc />
-        public bool ChangeProperty(
-            object owner,
-            string propertyName,
-            object? value,
-            string historyName,
-            string? mergeKey,
-            string? componentName
-        ) {
-            // Draft setters have already written the detached candidate; the last recorded snapshot remains the baseline.
-            byte[] before = current;
-            if (readOnly)
-            {
-                draft.Restore(before);
-                return false;
-            }
-            try
-            {
-                provider.RecordApplied(context, draft, before, historyName, mergeKey);
-            }
-            catch
-            {
-                draft.Restore(before);
-                throw;
-            }
-
-            return true;
-        }
-
-        internal void RecordApplied(
-            byte[] before,
-            string historyName
-        ) => provider.RecordApplied(context, draft, before, historyName);
     }
 }

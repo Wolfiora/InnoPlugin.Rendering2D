@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using InnoEditor.Interactions;
 using InnoEditor.Rendering;
 using InnoEngine.Mathematics;
 using InnoEngine.References;
@@ -129,7 +131,11 @@ public sealed class Rendering2DSceneViewportContributor : EditorViewportContribu
         ArgumentNullException.ThrowIfNull(context);
         if (context.button != 0 || m_latestFrame is null)
             return;
-        context.viewport.interactions.SetSelection(m_latestFrame.Pick(context.x, context.y)!);
+        GameObject? picked = m_latestFrame.Pick(context.x, context.y);
+        EditorActionRequest request = picked is null
+                                      ? new EditorActionRequest("editor/clear-selection")
+                                      : new EditorActionRequest("editor/select", [EditorObjectReference.Capture(picked)]);
+        _ = context.viewport.editor.actions.Execute(request);
     }
 
     /// <summary>
@@ -201,7 +207,9 @@ public sealed class Rendering2DSceneViewportContributor : EditorViewportContribu
 
     private static EditorViewportFocusBounds? TryGetSelectionBounds(EditorViewportContext context)
     {
-        Transform? transform = context.interactions.selection.selectedTarget switch
+        List<object> selection = [];
+        context.editor.queries.GetSelection().CopyTargets(context.editor, selection);
+        Transform? transform = (selection.Count == 0 ? null : selection[^1]) switch
         {
             GameObject gameObject when !gameObject.isDestroyed => gameObject.transform,
             Transform selectedTransform when !selectedTransform.isDestroyed => selectedTransform,

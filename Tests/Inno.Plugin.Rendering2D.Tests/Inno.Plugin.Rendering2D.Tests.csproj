@@ -10,8 +10,8 @@
 
   <ItemGroup>
     <Reference Include="$(Rendering2DEngineAssemblies)/Inno.*.dll" />
-    <Reference Include="$(Rendering2DScriptOutput)/Inno.GameScripts.dll" />
-    <Reference Include="$(Rendering2DScriptOutput)/Inno.EditorScripts.dll" />
+    <Reference Include="$(Rendering2DScriptOutput)/Inno.Rendering2D.Runtime.dll" />
+    <Reference Include="$(Rendering2DScriptOutput)/Inno.Rendering2D.Editor.Authoring.dll" />
   </ItemGroup>
 
   <ItemGroup>
@@ -26,7 +26,7 @@
   <Target Name="ValidateAuthoringInputs" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="!Exists('$(Rendering2DEngineAssemblies)/Inno.Core.Events.dll')"
            Text="Supply Rendering2DEngineAssemblies from the current formal Build host." />
-    <Error Condition="!Exists('$(Rendering2DScriptOutput)/Inno.EditorScripts.dll')"
+    <Error Condition="!Exists('$(Rendering2DScriptOutput)/Inno.Rendering2D.Editor.Authoring.dll')"
            Text="Compile the current plugin with the formal scripts command before running authoring tests." />
   </Target>
 </Project>

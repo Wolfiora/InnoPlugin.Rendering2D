@@ -89,8 +89,9 @@ On a Windows x64 machine with a physical GPU and the requested driver installed,
 
 Valid Windows backend values are `d3d11`, `d3d12`, and `vulkan`. The scripts build the matching Editor,
 run the ordinary plugin project for a fixed frame count, reject software renderers and fatal import/backend/
-teardown diagnostics, explicitly generate IDE projects through the formal `scripts --ide` command, and build
-Editor scripts with warnings as errors. They do not inject a hidden
+teardown diagnostics, and build the Editor-generated Rendering2D Presentation project with warnings as
+errors. The separate headless `scripts --ide` step validates Runtime and Authoring without loading
+Avalonia. The scripts do not inject a hidden
 scene, mutate authored assets, or activate production-side acceptance branches. The checked-in GPU workflow uses
 self-hosted runners carrying the `gpu` label; a generic hosted VM is not accepted as hardware evidence.
 
