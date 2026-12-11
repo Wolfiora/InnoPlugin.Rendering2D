@@ -11,7 +11,7 @@ namespace Inno.Plugin.Rendering2D.Sprites;
 /// Applies a Sprite track driven by an engine Animation state machine.
 /// </summary>
 [StableTypeID("73354b59-4865-4e21-99c6-cd9d56ed1dbf")]
-public sealed class SpriteAnimator2D : GameBehavior
+public sealed class SpriteAnimator2D : GameBehavior, IAnimationControllerPlayer
 {
     private readonly SpriteAnimationSampler m_sprites = new();
     private AnimationAsset? m_bound;
@@ -42,6 +42,18 @@ public sealed class SpriteAnimator2D : GameBehavior
     /// Gets the active state, target state, and normalized transition progress.
     /// </summary>
     public AnimationControllerStatus playbackStatus => m_playback?.status ?? default;
+
+    bool IAnimationControllerPlayer.TrySampleExtension(
+        string bindingID,
+        out AnimationExtensionKey? key
+    ) {
+        if (m_playback is { } playback)
+        {
+            return playback.TrySampleExtension(bindingID, out key);
+        }
+        key = null;
+        return false;
+    }
 
     /// <summary>
     /// Sets the specified Boolean state machine parameter.
