@@ -70,6 +70,26 @@ The pipeline publishes diagnostics through `InnoEngine.Diagnostics.Diagnostic` a
 
 ## GPU validation
 
+The GPU workflow validates Core, Sprites, Lighting, Tilemap, and Animation as five separately installed
+packages. It checks that the Editor starts and completes a finite GPU run with those packages installed,
+then checks installed-package compilation, missing dependencies, and the per-package test suites.
+
+Use the same entry point locally from Bash on macOS ARM64 or Git Bash on Windows x64:
+
+```bash
+./Tools/Validate-Rendering2D.sh ../InnoEngine 300 --rewrite
+./Tools/Validate-Rendering2D.sh ../InnoEngine 300 --rewrite d3d12
+```
+
+If the matching native backends are already imported through the Engine's native dependency tooling,
+set `InnoNativeDependencyManifest` to the absolute selection manifest path. The Editor build and all five
+package exports will then reuse those native inputs.
+
+The smoke project has empty Assets. Use a populated scene to verify rendered Sprite, Tilemap, lighting,
+or player output.
+
+### Legacy project validation
+
 Rendering2D 的 `.ishadersource` 使用 BGFX SC 的跨目标写法；向量常量显式写出所有分量，避免 macOS Metal 可编译但 Windows HLSL 拒绝的单参数 `vec3`/`vec4` 构造。Pipeline 在判断各阶段能否绘制前一次性预热当前帧需要的灯光、阴影与后处理材质，使冷启动的 shader 编译可并行推进；产物未准备好时不以降级画面冒充完整输出。安装两份插件包后的 `../TestProject/Tools/Shaders/ShaderCompatibilityProbe.csproj` 在 Windows 上逐一编译 D3D11、D3D12、Vulkan、OpenGL 和离线 Metal 的正式 Shader Graph。
 
 On macOS arm64, build the Editor and run the project through a finite Metal smoke session with:
