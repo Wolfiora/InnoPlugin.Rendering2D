@@ -1,6 +1,7 @@
 using InnoEditor.Interactions;
 using InnoEditor.Rendering;
 using InnoEngine.Mathematics;
+using InnoEngine.Rendering;
 using InnoEngine.Scene;
 
 namespace Inno.Plugin.Rendering2D.Core;
@@ -19,7 +20,12 @@ public sealed class Scene2DOutput : EditorViewportContributor
     {
         View2D view = Scene2DMode.sessions[context.viewportID].GetView((float)context.pixelWidth / context.pixelHeight);
         return new EditorViewportContribution(
-            RenderPipeline2D.CreateFrame(context.content, view, context.presentation.backgroundColor),
+            RenderPipeline2D.CreateFrame(
+                CreateOutputSession(context, RenderOutputInput.suspended),
+                view,
+                context.presentation.backgroundColor,
+                routeInput: false
+            ),
             RenderPipeline2D.pipeline,
             manipulationSpace: new EditorViewportManipulationSpace(
                 view.view,
@@ -29,6 +35,19 @@ public sealed class Scene2DOutput : EditorViewportContributor
             )
         );
     }
+
+    internal static RenderOutputSession CreateOutputSession(
+        EditorViewportContext context,
+        RenderOutputInput input
+    ) => new(
+        context.viewportID,
+        context.content,
+        new RenderViewport(0, 0, context.pixelWidth, context.pixelHeight),
+        context.frameIndex,
+        0f,
+        context.viewContent,
+        input
+    );
 
     /// <inheritdoc/>
     public override void HandlePointer(EditorViewportPointerContext pointer)
@@ -87,7 +106,7 @@ public sealed class Game2DOutput : EditorViewportContributor
             (float)context.pixelWidth / context.pixelHeight
         );
         return new EditorViewportContribution(
-            RenderPipeline2D.CreateFrame(context.content, view, camera.background),
+            RenderPipeline2D.CreateFrame(Scene2DOutput.CreateOutputSession(context, context.input), view, camera.background),
             RenderPipeline2D.pipeline
         );
     }

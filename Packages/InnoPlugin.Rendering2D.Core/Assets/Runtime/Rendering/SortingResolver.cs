@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using InnoEngine.Mathematics;
 using InnoEngine.References;
+using InnoEngine.Rendering;
 using InnoEngine.Scene;
 using InnoEngine.Settings;
 
@@ -15,11 +16,27 @@ public static class SortingResolver
     internal static DrawItem2D[] Collect(
         ContentReadScope scope,
         View2D view,
-        ICollection<SurfacePass2D> passes
+        ICollection<SurfacePass2D> passes,
+        IReadOnlyList<ViewContentItem> externalItems,
+        RenderView? renderView
     ) {
         SortingLayerSettings layers = Settings.Get<SortingLayerSettings>(SortingLayerSettings.id);
         var entries = new List<(DrawItem2D item, SortingKey[] path)>();
         var items = new List<DrawItem2D>();
+        var externalByOwner = new Dictionary<GameObject, List<ViewContentItem>>();
+        foreach (ViewContentItem item in externalItems)
+        {
+            if (item.owner.Resolve<GameObject>() is not { } owner)
+            {
+                continue;
+            }
+            if (!externalByOwner.TryGetValue(owner, out List<ViewContentItem>? owned))
+            {
+                owned = [];
+                externalByOwner.Add(owner, owned);
+            }
+            owned.Add(item);
+        }
         foreach (GameScene scene in scope.GetValues<GameScene>())
         {
         foreach (GameObject owner in scene.GetObjects())
@@ -41,6 +58,21 @@ public static class SortingResolver
                 if (component is ISurfacePassSource2D passSource)
                 {
                     passSource.CollectSurfacePasses(view, passes);
+                }
+            }
+            if (renderView is { } activeView && externalByOwner.TryGetValue(owner, out List<ViewContentItem>? external))
+            {
+                foreach (ViewContentItem item in external)
+                {
+                    items.Add(new DrawItem2D(owner.identity.persistentID, Guid.Empty, 0, owner.transform.worldPosition, null)
+                    {
+                        pointerTarget = item.pointerTarget,
+                        prepare = (
+                            context,
+                            _
+                        ) => item.drawable.TryPrepare(context, activeView, out IPreparedViewDrawable? prepared)
+                            && prepared is not null ? prepared.Encode : null
+                    });
                 }
             }
             if (items.Count == 0)

@@ -26,7 +26,7 @@ public sealed class RenderModel2D : IRenderModel
         return new RenderModelOutput(
             "2D/" + session.id,
             RenderPipeline2D.pipeline,
-            RenderPipeline2D.CreateFrame(session.content, view, camera.background)
+            RenderPipeline2D.CreateFrame(session, view, camera.background)
         ) { requiresTextureTarget = true };
     }
 

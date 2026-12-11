@@ -52,4 +52,6 @@ public readonly record struct DrawItem2D(
     /// Gets or initializes whether this item needs a fresh stencil attachment.
     /// </summary>
     public bool requiresStencil { get; init; }
+
+    internal IViewPointerTarget? pointerTarget { get; init; }
 }

@@ -32,10 +32,46 @@ public sealed class RenderPipeline2D : RenderPipeline
         ContentReadScope content,
         View2D view,
         Color background
+    ) => CreateFrame(content, view, background, null, []);
+
+    /// <summary>
+    /// Collects 2D draws and model-independent world content for a host output.
+    /// </summary>
+    public static RenderFrameData CreateFrame(
+        RenderOutputSession session,
+        View2D view,
+        Color background,
+        bool routeInput = true
     ) {
-        var data = new RenderFrameData();
+        var renderView = new RenderView(session.id, session.viewport, view.view, view.projection);
+        var contentContext = new ViewContentContext(
+            session.content,
+            session.id,
+            renderView,
+            session.frameIndex,
+            session.deltaTime,
+            session.input
+        );
+        return CreateFrame(
+            session.content, view, background, contentContext, session.viewContent.Collect(contentContext), routeInput
+        );
+    }
+
+    private static RenderFrameData CreateFrame(
+        ContentReadScope content,
+        View2D view,
+        Color background,
+        ViewContentContext? contentContext,
+        IReadOnlyList<ViewContentItem> externalItems,
+        bool routeInput = false
+    ) {
         var surfacePasses = new List<SurfacePass2D>();
-        DrawItem2D[] items = SortingResolver.Collect(content, view, surfacePasses);
+        DrawItem2D[] items = SortingResolver.Collect(content, view, surfacePasses, externalItems, contentContext?.view);
+        if (routeInput && contentContext is not null)
+        {
+            ViewContentInput2D.Route(contentContext, items);
+        }
+        var data = new RenderFrameData();
         data.Set(CHANNEL, new Frame(items, surfacePasses.ToArray(), view, background));
         return data;
     }
