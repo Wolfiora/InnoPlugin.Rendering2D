@@ -4,6 +4,8 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -14,6 +16,8 @@ using InnoEditor.Scene;
 using InnoEngine.Graphs;
 using InnoEngine.Scene;
 using Inno.Plugin.Rendering2D.Sprites;
+
+using DockEdge = Avalonia.Controls.Dock;
 
 namespace Inno.Plugin.Rendering2D.Animation;
 
@@ -30,7 +34,7 @@ internal sealed partial class AnimationWorkspace
         SpriteAnimatorController2D controller
     ) {
         string revision = AnimationDocuments.Revision(document);
-        var mode = new ComboBox
+        var mode = new TabStrip
         {
             ItemsSource = new[] { "State Machine", "Clip Timeline", "Blend Trees" },
             SelectedIndex = m_view
@@ -58,7 +62,12 @@ internal sealed partial class AnimationWorkspace
             2 => BlendTrees(document, controller),
             _ => StateMachine(document, controller)
         };
-        return new StackPanel { Spacing = 8, Children = { mode, body } };
+        var layout = new DockPanel();
+        mode.Margin = new Thickness(0, 0, 0, SECTION_SPACING);
+        DockPanel.SetDock(mode, DockEdge.Top);
+        layout.Children.Add(mode);
+        layout.Children.Add(m_view == 0 ? body : ScrollBody(body));
+        return layout;
     }
 
     private Control EmbeddedClips(
@@ -81,26 +90,34 @@ internal sealed partial class AnimationWorkspace
                 SubmitNavigation(document, revision, () => OpenClip(id));
             }
         };
+        Button addClip = Button("Add Clip", () =>
+        {
+            if (SubmitGraphEdit(document, revision, new SpriteAnimatorEdit
+                {
+                    kind = SpriteAnimatorEditKind.AddClip,
+                    name = name.Text ?? string.Empty
+                })
+            ) {
+                OpenClip(AnimationDocuments.Read<SpriteAnimatorController2D>(document).clips[^1].id);
+            }
+        });
+        WrapPanel clipCommands = Row(addClip);
         WrapPanel tools = Row(
             clips,
-            name,
-            Button("Add Clip", () =>
+            new Button
             {
-                if (SubmitGraphEdit(document, revision, new SpriteAnimatorEdit
-                    {
-                        kind = SpriteAnimatorEditKind.AddClip,
-                        name = name.Text ?? string.Empty
-                    })
-                ) {
-                    OpenClip(AnimationDocuments.Read<SpriteAnimatorController2D>(document).clips[^1].id);
+                Content = "Manage Clips",
+                Flyout = new Flyout
+                {
+                    Content = new StackPanel { Spacing = SECTION_SPACING, Children = { name, clipCommands } }
                 }
-            })
+            }
         );
         if (clip is null)
         {
             return new StackPanel { Spacing = 8, Children = { tools, Hint("Add a clip to start keyframing.") } };
         }
-        tools.Children.Add(
+        clipCommands.Children.Add(
             Button("Rename", () => SubmitGraphEdit(document, revision, new SpriteAnimatorEdit
             {
                 kind = SpriteAnimatorEditKind.RenameClip,
@@ -108,7 +125,7 @@ internal sealed partial class AnimationWorkspace
                 name = name.Text ?? string.Empty
             }))
         );
-        tools.Children.Add(
+        clipCommands.Children.Add(
             Button("Delete", () => SubmitGraphEdit(document, revision, new SpriteAnimatorEdit
             {
                 kind = SpriteAnimatorEditKind.DeleteClip,
@@ -156,11 +173,9 @@ internal sealed partial class AnimationWorkspace
             new GraphPosition(state.x, state.y),
             state.id == controller.defaultState
         )).ToList();
-        if (controller.transitions.Any(transition => transition.from == Guid.Empty))
-        {
-            float x = nodes.Count == 0 ? 0 : nodes.Min(node => node.position.x) - 240;
-            nodes.Add(new AvaloniaStateGraphNode(ANY_STATE, "Any State", new GraphPosition(x, 0)));
-        }
+        float entryX = nodes.Count == 0 ? 0 : nodes.Min(node => node.position.x);
+        float entryY = nodes.Count == 0 ? 0 : nodes.Min(node => node.position.y) - 112;
+        nodes.Add(new AvaloniaStateGraphNode(ANY_STATE, "Any State", new GraphPosition(entryX, entryY)));
         graph.Present(
             nodes,
             controller.transitions.Select(transition => new AvaloniaStateGraphEdge(
@@ -186,7 +201,7 @@ internal sealed partial class AnimationWorkspace
             }
             else
             {
-                detail.Content = Hint("Select a state or transition to edit its properties. Drag between sockets to connect states.");
+                detail.Content = Hint("Select a state or transition.");
             }
         }
         bool MoveNodes(IReadOnlyDictionary<Guid, GraphPosition> moved)
@@ -265,7 +280,13 @@ internal sealed partial class AnimationWorkspace
         graph.transitionRequested += Connect;
         graph.nodeOpened += OpenNode;
         ShowSelection();
-        Control preview = GraphPreview(document, controller, graph, out Action disposePreview);
+        Control preview = GraphPreview(
+            document,
+            controller,
+            graph,
+            out Control parameterValues,
+            out Action disposePreview
+        );
         m_unbindGraph = () =>
         {
             graph.selectionChanged -= ShowSelection;
@@ -274,71 +295,76 @@ internal sealed partial class AnimationWorkspace
             graph.nodeOpened -= OpenNode;
             disposePreview();
         };
-        var name = new TextBox { PlaceholderText = "State name", MinWidth = 120 };
-        ComboBox destination = Picker(
-            "Destination",
-            controller.states.Select(state => new Choice<Guid>(state.id, state.name)),
-            Guid.Empty
-        );
-        WrapPanel tools = Row(
-            name,
-            Button("Add State", () =>
+        var name = new TextBox { PlaceholderText = "State name", MinWidth = 140 };
+        Button create = Button("Create State", () =>
+        {
+            if (SubmitGraphEdit(document, revision, new SpriteAnimatorEdit
+                {
+                    kind = SpriteAnimatorEditKind.AddState,
+                    name = name.Text ?? string.Empty,
+                    x = controller.states.Length == 0 ? 0 : controller.states.Max(state => state.x) + 300,
+                    y = 0
+                })
+            ) {
+                graph.SelectState(AnimationDocuments.Read<SpriteAnimatorController2D>(document).states[^1].id);
+                ShowSelection();
+            }
+        });
+        WrapPanel graphToolbar = Row(
+            new Button
             {
-                if (SubmitGraphEdit(document, revision, new SpriteAnimatorEdit
-                    {
-                        kind = SpriteAnimatorEditKind.AddState,
-                        name = name.Text ?? string.Empty,
-                        x = controller.states.Length == 0 ? 0 : controller.states.Max(state => state.x) + 300,
-                        y = 0
-                    })
-                ) {
-                    graph.SelectState(AnimationDocuments.Read<SpriteAnimatorController2D>(document).states[^1].id);
-                    ShowSelection();
+                Content = "Add State",
+                Flyout = new Flyout
+                {
+                    Content = new StackPanel { Spacing = SECTION_SPACING, Children = { name, create } }
                 }
-            }),
-            Button("Frame All", graph.FrameAll),
-            destination,
-            Button("Link Any State", () => AddTransition(ANY_STATE, Picked(destination) ?? Guid.Empty))
+            },
+            Button("Frame All", graph.FrameAll)
         );
+        ToolTip.SetTip(canvas, "Drag from a state's output socket to another state's input to create a transition.");
+        var graphPane = new DockPanel();
+        graphToolbar.Margin = new Thickness(0, 0, 0, SECTION_SPACING);
+        DockPanel.SetDock(graphToolbar, DockEdge.Top);
+        graphPane.Children.Add(graphToolbar);
+        graphPane.Children.Add(m_graphHost);
+
+        ScrollViewer parameters = ScrollBody(ParameterEditor(document, revision, parameterValues));
+        var inspectorContent = new StackPanel { Spacing = SECTION_SPACING };
+        inspectorContent.Children.AddRange([SectionTitle("Properties"), detail, SectionTitle("Preview"), preview]);
+        ScrollViewer inspector = ScrollBody(inspectorContent);
         var content = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*,0"),
-            RowDefinitions = new RowDefinitions("Auto,Auto")
+            ColumnDefinitions = new ColumnDefinitions("*,0,0"),
+            RowDefinitions = new RowDefinitions("Auto,Auto,Auto"),
+            Children = { graphPane, parameters, inspector }
         };
-        var side = new StackPanel
-        {
-            MinWidth = 0,
-            Spacing = 8,
-            Margin = new Thickness(0, 8, 0, 0),
-            Children = { detail, preview }
-        };
-        Grid.SetRow(side, 1);
-        content.Children.Add(m_graphHost);
-        content.Children.Add(side);
-        bool wide = false;
-        content.SizeChanged += (
+        ScrollViewer viewport = ScrollBody(content);
+        ArrangePanes(default);
+        viewport.SizeChanged += (
             _,
             args
-        ) =>
-        {
-            bool fitsSideBySide = args.NewSize.Width >= 640;
-            if (wide == fitsSideBySide)
-            {
-                return;
-            }
+        ) => ArrangePanes(args.NewSize);
+        return viewport;
 
-            wide = fitsSideBySide;
-            content.ColumnDefinitions[0].Width = new GridLength(wide ? 3 : 1, GridUnitType.Star);
-            content.ColumnDefinitions[1].Width = wide ? new GridLength(2, GridUnitType.Star) : new GridLength(0);
-            Grid.SetColumn(side, wide ? 1 : 0);
-            Grid.SetRow(side, wide ? 0 : 1);
-            side.Margin = wide ? new Thickness(10, 0, 0, 0) : new Thickness(0, 8, 0, 0);
-        };
-        return new StackPanel
+        void ArrangePanes(Size size)
         {
-            Spacing = 8,
-            Children = { tools, content, ParameterEditor(document, revision, controller) }
-        };
+            bool showSidePanes = size.Width >= 730 && size.Height >= 390;
+            content.ColumnDefinitions[0].Width = showSidePanes ? new GridLength(160) : GridLength.Star;
+            content.ColumnDefinitions[1].Width = showSidePanes ? GridLength.Star : new GridLength(0);
+            content.ColumnDefinitions[2].Width = new GridLength(showSidePanes ? 240 : 0);
+            content.RowDefinitions[0].Height = showSidePanes ? GridLength.Star : GridLength.Auto;
+            Grid.SetColumn(graphPane, showSidePanes ? 1 : 0);
+            Grid.SetRow(parameters, showSidePanes ? 0 : 2);
+            Grid.SetColumn(inspector, showSidePanes ? 2 : 0);
+            Grid.SetRow(inspector, showSidePanes ? 0 : 1);
+            var stackedSpacing = new Thickness(0, SECTION_SPACING, 0, 0);
+            parameters.Margin = showSidePanes ? new Thickness(0, 0, SECTION_SPACING, 0) : stackedSpacing;
+            inspector.Margin = showSidePanes ? new Thickness(SECTION_SPACING, 0, 0, 0) : stackedSpacing;
+            viewport.VerticalScrollBarVisibility = showSidePanes ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+            ScrollBarVisibility sideScroll = showSidePanes ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+            inspector.VerticalScrollBarVisibility = sideScroll;
+            parameters.VerticalScrollBarVisibility = sideScroll;
+        }
     }
 
     private Control StateDetails(
@@ -458,6 +484,7 @@ internal sealed partial class AnimationWorkspace
         EditorDocumentContext document,
         SpriteAnimatorController2D controller,
         AvaloniaStateGraph graph,
+        out Control parameterValues,
         out Action dispose
     ) {
         var preview = new SpriteAnimatorPlayback2D(controller);
@@ -471,12 +498,17 @@ internal sealed partial class AnimationWorkspace
         long previous = 0;
         Button play = Button("Play Preview", () => running = !running);
         Guid audition = Guid.Empty;
+        List<Action> restoreParameterValues = [];
         Button reset = Button("Reset", () =>
         {
             running = false;
             previous = 0;
             audition = Guid.Empty;
             preview = new SpriteAnimatorPlayback2D(controller);
+            foreach (Action restore in restoreParameterValues)
+            {
+                restore();
+            }
         });
         Button playLink = Button("Preview Link", () =>
         {
@@ -508,27 +540,50 @@ internal sealed partial class AnimationWorkspace
             running = true;
         });
         SpriteAsset? lastSprite = null;
-        var settings = new StackPanel { Spacing = 4 };
+        var settings = new StackPanel { Spacing = SECTION_SPACING };
+        parameterValues = settings;
+        if (controller.parameters.Length == 0)
+        {
+            settings.Children.Add(Hint("No parameters"));
+        }
         foreach (SpriteAnimatorParameter2D parameter in controller.parameters)
         {
+            Control input;
             if (parameter.isFloat)
             {
                 NumericUpDown value = DecimalField(parameter.defaultFloat, -100_000);
+                value.Width = 76;
+                value.ShowButtonSpinner = false;
                 value.ValueChanged += (
                     _,
                     _
                 ) => preview.SetFloat(parameter.id, (float)(value.Value ?? 0));
-                settings.Children.Add(Row(FieldLabel(parameter.name, value), value));
+                restoreParameterValues.Add(() => value.Value = (decimal)parameter.defaultFloat);
+                input = value;
             }
             else
             {
-                var value = new CheckBox { Content = parameter.name, IsChecked = parameter.defaultValue };
+                var value = new CheckBox { IsChecked = parameter.defaultValue };
                 value.IsCheckedChanged += (
                     _,
                     _
                 ) => preview.SetBool(parameter.id, value.IsChecked == true);
-                settings.Children.Add(value);
+                restoreParameterValues.Add(() => value.IsChecked = parameter.defaultValue);
+                input = value;
             }
+            AutomationProperties.SetName(input, parameter.name);
+            var label = new TextBlock
+            {
+                Text = parameter.name,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            ToolTip.SetTip(label, parameter.name);
+            var row = new DockPanel();
+            DockPanel.SetDock(input, DockEdge.Right);
+            row.Children.Add(input);
+            row.Children.Add(label);
+            settings.Children.Add(row);
         }
         m_updateGraphPlayback = () =>
         {
@@ -593,9 +648,8 @@ internal sealed partial class AnimationWorkspace
             Children =
             {
                 Row(play, playLink, reset),
-                status,
                 surface,
-                new Expander { Header = "Preview parameters", Content = settings }
+                status
             }
         };
     }
@@ -634,6 +688,9 @@ internal sealed partial class AnimationWorkspace
         string revision,
         SpriteAnimatorEdit edit
     ) => IsCurrent(document, revision) && EditAnimator(document, edit);
+
+    private static TextBlock SectionTitle(string title)
+        => new() { Text = title, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
 
     private static ComboBox Picker(
         string label,

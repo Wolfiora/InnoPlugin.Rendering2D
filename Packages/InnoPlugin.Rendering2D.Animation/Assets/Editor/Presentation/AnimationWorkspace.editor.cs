@@ -5,6 +5,7 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
@@ -15,17 +16,28 @@ using InnoEngine.Assets;
 using InnoEngine.Scene;
 using Inno.Plugin.Rendering2D.Sprites;
 
+using DockEdge = Avalonia.Controls.Dock;
+
 namespace Inno.Plugin.Rendering2D.Animation;
 
-internal sealed partial class AnimationWorkspace : ScrollViewer, IDisposable
+internal sealed partial class AnimationWorkspace : Border, IDisposable
 {
+    private const double WORKSPACE_INSET = 12;
+    private const double SECTION_SPACING = 8;
     private readonly EditorContext m_context;
     private readonly Action<Action> m_submit;
     private readonly Func<SpriteAsset?>? m_sprite;
     private readonly Func<SpriteClip2D?>? m_motion;
     private readonly DispatcherTimer m_timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
-    private readonly TextBlock m_title = new() { FontSize = 16, FontWeight = FontWeight.SemiBold };
-    private readonly TextBlock m_status = new() { TextWrapping = TextWrapping.Wrap };
+
+    private readonly TextBlock m_title = new()
+    {
+        FontWeight = FontWeight.SemiBold,
+        TextTrimming = TextTrimming.CharacterEllipsis,
+        VerticalAlignment = VerticalAlignment.Center
+    };
+
+    private readonly TextBlock m_status = new() { TextWrapping = TextWrapping.Wrap, IsVisible = false };
     private readonly ContentControl m_body = new();
     private SpriteClipPreview? m_preview;
     private EditorDocumentContext? m_document;
@@ -51,12 +63,30 @@ internal sealed partial class AnimationWorkspace : ScrollViewer, IDisposable
         m_submit = submit;
         m_sprite = sprite;
         m_motion = motion;
-        WrapPanel header = Row(m_title, Button("Save", Save), Button("Revert", Revert));
-        Content = new StackPanel
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, SECTION_SPACING) };
+        WrapPanel commands = Row(Button("Save", Save), Button("Revert", Revert));
+        DockPanel.SetDock(commands, DockEdge.Right);
+        header.Children.Add(commands);
+        header.Children.Add(m_title);
+        m_status.Margin = new Thickness(0, SECTION_SPACING, 0, 0);
+        m_status.PropertyChanged += (
+            _,
+            args
+        ) =>
         {
-            Spacing = 6,
-            Children = { header, m_body, m_status }
+            if (args.Property == TextBlock.TextProperty)
+            {
+                m_status.IsVisible = !string.IsNullOrEmpty(m_status.Text);
+            }
         };
+        var layout = new DockPanel();
+        DockPanel.SetDock(header, DockEdge.Top);
+        DockPanel.SetDock(m_status, DockEdge.Bottom);
+        layout.Children.Add(header);
+        layout.Children.Add(m_status);
+        layout.Children.Add(m_body);
+        Padding = sprite is not null ? new Thickness(WORKSPACE_INSET) : default;
+        Child = layout;
         m_title.Text = sprite is not null ? "Select an Animation asset" : "Select a legacy Animator Controller";
         m_timer.Tick += QueueRefresh;
         m_timer.Start();
@@ -70,8 +100,6 @@ internal sealed partial class AnimationWorkspace : ScrollViewer, IDisposable
         m_preview?.Dispose();
         DetachGraph();
     }
-
-    protected override Type StyleKeyOverride => typeof(ScrollViewer);
 
     internal static T? Resolve<T>(string? token)
         where T : AssetObject
@@ -162,7 +190,7 @@ internal sealed partial class AnimationWorkspace : ScrollViewer, IDisposable
         m_body.Content = AnimationDocuments.IsUnified(document)
                          ? Unified(document, AnimationDocuments.Read<SpriteAnimatorController2D>(document))
                          : m_sprite is not null
-                           ? Timeline(document, AnimationDocuments.Read<SpriteClip2D>(document))
+                           ? ScrollBody(Timeline(document, AnimationDocuments.Read<SpriteClip2D>(document)))
                            : Controller(document, AnimationDocuments.Read<SpriteAnimatorController2D>(document));
         m_revision = draft;
     }
@@ -376,11 +404,11 @@ internal sealed partial class AnimationWorkspace : ScrollViewer, IDisposable
             }
         });
         timeline.Update(m_playhead, m_selectedKey);
-        WrapPanel toolbar = Row(mode, FieldLabel("Frame", playhead), playhead, add, delete);
+        WrapPanel toolbar = Row(preview.transport, mode, FieldLabel("Frame", playhead), playhead, add, delete);
         return new StackPanel
         {
-            Spacing = 6,
-            Children = { preview, toolbar, tracksAndRuler, settings }
+            Spacing = SECTION_SPACING,
+            Children = { toolbar, tracksAndRuler, SectionTitle("Preview"), preview, settings }
         };
     }
 
@@ -598,6 +626,13 @@ internal sealed partial class AnimationWorkspace : ScrollViewer, IDisposable
         }
         return row;
     }
+
+    private static ScrollViewer ScrollBody(Control child)
+        => new()
+    {
+        Content = child,
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+    };
 
     private static NumericUpDown Number(
         string label,

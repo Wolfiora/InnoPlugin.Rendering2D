@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using InnoEditor.Annotations;
 using InnoEditor.Interactions;
 
 namespace Inno.Plugin.Rendering2D.Animation;
@@ -7,6 +8,7 @@ namespace Inno.Plugin.Rendering2D.Animation;
 /// Displays the Sprite Animator controller authoring workspace.
 /// </summary>
 [EditorPanel("rendering2d.animation.controller", "Animator", order: 321, defaultOpen: false, menuPath: "Authoring")]
+[Icon(IconIDs.ANIMATION)]
 public sealed class AnimatorPanel : EditorContentPanel
 {
     /// <inheritdoc/>

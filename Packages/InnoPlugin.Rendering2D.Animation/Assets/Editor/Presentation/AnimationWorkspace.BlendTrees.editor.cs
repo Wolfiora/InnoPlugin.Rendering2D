@@ -1,8 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using InnoEditor.Interactions;
+
+using DockEdge = Avalonia.Controls.Dock;
 
 namespace Inno.Plugin.Rendering2D.Animation;
 
@@ -13,32 +17,24 @@ internal sealed partial class AnimationWorkspace
     private Control ParameterEditor(
         EditorDocumentContext document,
         string revision,
-        SpriteAnimatorController2D controller
+        Control values
     ) {
-        var name = new TextBox { PlaceholderText = "Parameter name", MinWidth = 140 };
+        var name = new TextBox { PlaceholderText = "Parameter name", MinWidth = 160 };
         var boolean = new CheckBox { Content = "Default true" };
         NumericUpDown number = DecimalField(0, -100_000);
-        var parameters = new StackPanel { Spacing = 6 };
-        foreach (SpriteAnimatorParameter2D parameter in controller.parameters)
-        {
-            parameters.Children.Add(
-                Hint(
-                    parameter.isFloat
-                    ? $"{parameter.name} · Float · {parameter.defaultFloat:0.###}"
-                    : $"{parameter.name} · Boolean · {parameter.defaultValue}"
-                )
-            );
-        }
-        parameters.Children.Add(
+        var form = new StackPanel { Spacing = SECTION_SPACING };
+        form.Children.AddRange([
+            name,
             Row(
-                name,
                 boolean,
                 Button("Add Boolean", () => SubmitGraphEdit(document, revision, new SpriteAnimatorEdit
                 {
                     kind = SpriteAnimatorEditKind.AddBoolean,
                     name = name.Text ?? string.Empty,
                     value = boolean.IsChecked == true
-                })),
+                }))
+            ),
+            Row(
                 number,
                 Button("Add Float", () => SubmitGraphEdit(document, revision, new SpriteAnimatorEdit
                 {
@@ -47,8 +43,20 @@ internal sealed partial class AnimationWorkspace
                     floatValue = (float)(number.Value ?? 0)
                 }))
             )
-        );
-        return new Expander { Header = "Parameters", Content = parameters, IsExpanded = controller.parameters.Length == 0 };
+        ]);
+        var add = new Button
+        {
+            Content = "+",
+            Flyout = new Flyout { Content = form }
+        };
+        AutomationProperties.SetName(add, "Add parameter");
+        AutomationProperties.SetName(number, "Default float");
+        ToolTip.SetTip(add, "Add parameter");
+        var header = new DockPanel();
+        DockPanel.SetDock(add, DockEdge.Right);
+        header.Children.Add(add);
+        header.Children.Add(SectionTitle("Parameters"));
+        return new StackPanel { Spacing = SECTION_SPACING, Children = { header, values } };
     }
 
     private Control BlendTrees(
@@ -150,6 +158,14 @@ internal sealed partial class AnimationWorkspace
                 })
             );
         }
+        var defaults = new StackPanel { Spacing = SECTION_SPACING };
+        foreach (SpriteAnimatorParameter2D item in controller.parameters)
+        {
+            string value = item.isFloat ? $"{item.defaultFloat:0.###}" : item.defaultValue.ToString();
+            string type = item.isFloat ? "Float" : "Boolean";
+            defaults.Children.Add(Hint($"{item.name} · {type} · {value}"));
+        }
+
         return new StackPanel
         {
             Spacing = 8,
@@ -164,7 +180,7 @@ internal sealed partial class AnimationWorkspace
                 ),
                 fields,
                 edits,
-                ParameterEditor(document, revision, controller)
+                ParameterEditor(document, revision, defaults)
             }
         };
     }

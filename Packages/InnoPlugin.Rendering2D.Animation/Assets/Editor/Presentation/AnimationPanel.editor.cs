@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using InnoEditor.Annotations;
 using InnoEditor.Interactions;
 using Inno.Plugin.Rendering2D.Sprites;
 
@@ -8,6 +9,7 @@ namespace Inno.Plugin.Rendering2D.Animation;
 /// Displays unified Sprite animations, including their state machine, clips, and preview.
 /// </summary>
 [EditorPanel("rendering2d.animation.timeline", "Animation", order: 320, defaultOpen: false, menuPath: "Authoring")]
+[Icon(IconIDs.ANIMATION)]
 public sealed class AnimationPanel : EditorContentPanel
 {
     /// <inheritdoc/>

@@ -25,7 +25,7 @@ internal sealed class SpriteClipPreview : StackPanel, IDisposable
     private readonly DispatcherTimer m_timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private readonly SpriteImage m_image = new() { Height = 176 };
     private readonly Button m_play = new() { Content = "Play" };
-    private readonly TextBlock m_status = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock m_status = new() { TextWrapping = TextWrapping.Wrap };
     private int m_startFrame;
     private int m_frame = -1;
     private bool m_refreshQueued;
@@ -42,18 +42,18 @@ internal sealed class SpriteClipPreview : StackPanel, IDisposable
         Button previous = TransportButton("‹", "Previous frame", () => Seek(Math.Max(0, m_frame - 1)));
         Button stop = TransportButton("Stop", "Stop", () => Seek(0));
         Button next = TransportButton("›", "Next frame", () => Seek(Math.Min(m_clip.frameCount - 1, m_frame + 1)));
-        var tools = new StackPanel
+        this.transport = new WrapPanel
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            Children = { previous, m_play, stop, next, m_status }
+            ItemSpacing = 6,
+            LineSpacing = 6,
+            Children = { previous, m_play, stop, next }
         };
         var surface = new Border { Child = m_image, ClipToBounds = true };
         surface[!Border.BackgroundProperty] = new DynamicResourceExtension("EditorCanvasBrush");
         AutomationProperties.SetName(m_image, "Sprite preview");
         RenderOptions.SetBitmapInterpolationMode(m_image, BitmapInterpolationMode.None);
-        Children.Add(tools);
         Children.Add(surface);
+        Children.Add(m_status);
         m_play.Click += TogglePlayback;
         m_timer.Tick += Advance;
         SetFrame(frame);
@@ -67,6 +67,8 @@ internal sealed class SpriteClipPreview : StackPanel, IDisposable
         m_play.Click -= TogglePlayback;
         m_image.Dispose();
     }
+
+    internal Control transport { get; }
 
     internal event Action<int>? frameChanged;
 
