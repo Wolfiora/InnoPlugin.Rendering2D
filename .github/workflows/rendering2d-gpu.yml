@@ -112,7 +112,15 @@ jobs:
         working-directory: Rendering2D
         env:
           DOTNET_COMMAND: dotnet
+          RENDERING2D_PACKAGE_ARTIFACTS: ${{ runner.temp }}/rendering2d-packages
         run: ./Tools/Validate-Rendering2D.sh ../InnoEngine 300 --rewrite
+
+      - name: Upload validated packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: rendering2d-packages-metal
+          path: ${{ runner.temp }}/rendering2d-packages/*.iplugin
+          if-no-files-found: error
 
       - name: Upload GPU validation log
         if: always()

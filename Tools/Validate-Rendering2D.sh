@@ -140,6 +140,12 @@ if [[ "$mode" == "--rewrite" ]]; then
             "-p:Rendering2DScriptOutput=$installed_scripts" \
             "-p:Rendering2DSpritesOutput=$installed_scripts"
     done
+
+    if [[ -n "${RENDERING2D_PACKAGE_ARTIFACTS:-}" ]]; then
+        mkdir -p "$RENDERING2D_PACKAGE_ARTIFACTS"
+        cp "$temporary_directory"/Packages/*.iplugin "$RENDERING2D_PACKAGE_ARTIFACTS/"
+    fi
+
     echo "Rendering2D package smoke passed on $graphics_api. Log: $validation_log"
     exit 0
 fi

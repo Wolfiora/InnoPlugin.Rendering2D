@@ -84,6 +84,7 @@ component references. Keep the original project revision available when recreati
 The GPU workflow validates Core, Sprites, Lighting, and Tilemap as four separately installed packages.
 The workflow checks that the Editor starts and completes a finite GPU run with those packages installed,
 then checks installed-package compilation, missing dependencies, and the per-package test suites.
+The Metal job uploads the four packages it validated as the `rendering2d-packages-metal` artifact.
 
 Use the same entry point locally from Bash on macOS ARM64 or Git Bash on Windows x64:
 
