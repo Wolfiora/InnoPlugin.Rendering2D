@@ -3,6 +3,9 @@
 /Logs/
 /Temp/
 /Builds/
+/Packages/*/Library/
+/Packages/*/Logs/
+/Packages/*/Plugins/
 
 # Generated IDE projections
 /*.csproj

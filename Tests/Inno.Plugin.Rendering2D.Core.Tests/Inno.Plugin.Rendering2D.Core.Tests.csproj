@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="$(Rendering2DEngineAssemblies)/Inno.Core.Mathematics.dll" />
+    <Reference Include="$(Rendering2DEngineAssemblies)/Inno.Core.Serialization.dll" />
+    <Reference Include="$(Rendering2DEngineAssemblies)/Inno.Rendering.dll" />
+    <Reference Include="$(Rendering2DEngineAssemblies)/Inno.Rendering.Runtime.dll" />
+    <Reference Include="$(Rendering2DScriptOutput)/Inno.Rendering2D.Core.Runtime.dll" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.6.6" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.6" PrivateAssets="all" />
+  </ItemGroup>
+
+  <Target Name="ValidateScriptOutput" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(Rendering2DScriptOutput)/Inno.Rendering2D.Core.Runtime.dll')"
+           Text="Set Rendering2DScriptOutput to the script output for the Core package." />
+  </Target>
+</Project>

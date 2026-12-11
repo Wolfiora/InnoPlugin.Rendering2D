@@ -1,0 +1,36 @@
+void Evaluate(
+    vec4 surfaceColor,
+    vec3 surfaceNormal,
+    vec3 surfaceEmission,
+    vec4 v_color0,
+    float v_shape,
+    vec2 v_effectStep,
+    vec2 v_texcoord0,
+    sampler2D s_lightColor0,
+    sampler2D s_lightColor1,
+    sampler2D s_lightColor2,
+    sampler2D s_lightColor3,
+    sampler2D s_lightDirection0,
+    sampler2D s_lightDirection1,
+    sampler2D s_lightDirection2,
+    sampler2D s_lightDirection3,
+    vec4 u_spriteMaterial,
+    vec4 fragmentCoordinate,
+    vec4 viewRectangle,
+    vec4 viewTexel,
+    out vec4 color0
+) {
+    vec4 color = surfaceColor * v_color0;
+    if (color.a <= max(0.001, v_effectStep.x))
+        discard;
+    if (v_effectStep.y > 0.5)
+    {
+        vec2 lightUv = (fragmentCoordinate.xy - viewRectangle.xy) * viewTexel.xy;
+        vec3 illumination = texture2D(s_lightColor0, lightUv).rgb
+            + texture2D(s_lightColor1, lightUv).rgb
+            + texture2D(s_lightColor2, lightUv).rgb
+            + texture2D(s_lightColor3, lightUv).rgb;
+        color.rgb *= illumination;
+    }
+    color0 = color;
+}
