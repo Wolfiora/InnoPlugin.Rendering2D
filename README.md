@@ -68,10 +68,21 @@ The editor imports the authored content under `Assets/` and regenerates `Library
 
 The pipeline publishes diagnostics through `InnoEngine.Diagnostics.Diagnostic` and `DiagnosticSeverity`, using the reporter supplied by `RenderPipelineContext`. 尚未产生可用 Shader 目标产物时，灯光、阴影和后处理的 `NOT_READY` 与对应的输出不可用状态为 Warning；编译失败、缺失目标产物或契约/程序失败才报 Error，准备完成后解析临时诊断。`Rendering2DModel` accepts host `RenderOutputSession` values and publishes Camera2D output. Scene input comes from the identity-backed content scope; the plugin does not require an engine-owned 2D scene bridge or a native backend API.
 
+## Sprite animation in the split packages
+
+Install Core and Sprites, then create an Animation asset (`.ianimation`) in the Engine Editor. Add a
+Sprite track to a clip and use the asset picker to choose a Sprite for each key. Assign the asset and
+clip to `SpriteClipPlayer2D` for direct playback, or assign the asset to `SpriteAnimator2D` for state
+machine playback.
+
+Projects upgrading from the retired Animation package need to recreate their `.ianimation2d`,
+`.ianimatorcontroller`, and `.ispriteclip2d` assets in the new format and reassign affected scene
+component references. Keep the original project revision available when recreating assets.
+
 ## GPU validation
 
-The GPU workflow validates Core, Sprites, Lighting, Tilemap, and Animation as five separately installed
-packages. It checks that the Editor starts and completes a finite GPU run with those packages installed,
+The GPU workflow validates Core, Sprites, Lighting, and Tilemap as four separately installed packages.
+The workflow checks that the Editor starts and completes a finite GPU run with those packages installed,
 then checks installed-package compilation, missing dependencies, and the per-package test suites.
 
 Use the same entry point locally from Bash on macOS ARM64 or Git Bash on Windows x64:
@@ -82,7 +93,7 @@ Use the same entry point locally from Bash on macOS ARM64 or Git Bash on Windows
 ```
 
 If the matching native backends are already imported through the Engine's native dependency tooling,
-set `InnoNativeDependencyManifest` to the absolute selection manifest path. The Editor build and all five
+set `InnoNativeDependencyManifest` to the absolute selection manifest path. The Editor build and all four
 package exports will then reuse those native inputs.
 
 The smoke project has empty Assets. Use a populated scene to verify rendered Sprite, Tilemap, lighting,

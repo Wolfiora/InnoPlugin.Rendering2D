@@ -63,4 +63,3 @@ build_package Core rendering-2d-core
 build_package Sprites rendering-2d-sprites rendering-2d-core
 build_package Lighting rendering-2d-lighting rendering-2d-core rendering-2d-sprites
 build_package Tilemap rendering-2d-tilemap rendering-2d-core rendering-2d-sprites
-build_package Animation rendering-2d-animation rendering-2d-core rendering-2d-sprites

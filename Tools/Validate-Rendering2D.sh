@@ -118,7 +118,7 @@ if [[ "$mode" == "--rewrite" ]]; then
     fi
     grep -F "Plugin dependency 'rendering-2d-core' is not installed." "$dependency_log"
 
-    for package in lighting tilemap animation; do
+    for package in lighting tilemap; do
         missing_sprites="$temporary_directory/MissingSprites-$package"
         mkdir -p "$missing_sprites/Assets" "$missing_sprites/Plugins"
         cp "$temporary_directory/Packages/rendering-2d-core.iplugin" \
@@ -132,7 +132,7 @@ if [[ "$mode" == "--rewrite" ]]; then
         grep -F "Plugin dependency 'rendering-2d-sprites' is not installed." "$dependency_log"
     done
 
-    for feature in Core Sprites Lighting Tilemap Animation; do
+    for feature in Core Sprites Lighting Tilemap; do
         "$dotnet_command" test "$source_root/Tests/Inno.Plugin.Rendering2D.$feature.Tests" \
             --configuration Release --disable-build-servers -m:1 -nr:false -p:UseSharedCompilation=false -warnaserror \
             --artifacts-path "$temporary_directory/Tests/$feature" \
