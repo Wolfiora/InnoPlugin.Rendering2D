@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
@@ -162,8 +163,14 @@ internal sealed partial class AnimationWorkspace
         SpriteAnimatorController2D controller
     ) {
         string revision = AnimationDocuments.Revision(document);
+        bool firstMount = m_graph is null;
         AvaloniaStateGraph graph = m_graph ??= new();
         Control canvas = graph.GetView<Control>();
+        if (firstMount)
+        {
+            // The first arrange can still use the provisional stacked layout.
+            canvas.Loaded += FrameFirstView;
+        }
         canvas.MinHeight = 340;
         graph.canEdit = true;
         AutomationProperties.SetName(canvas, "Animation state machine");
@@ -345,6 +352,14 @@ internal sealed partial class AnimationWorkspace
             args
         ) => ArrangePanes(args.NewSize);
         return viewport;
+
+        void FrameFirstView(
+            object? sender,
+            RoutedEventArgs args
+        ) {
+            canvas.Loaded -= FrameFirstView;
+            graph.FrameAll();
+        }
 
         void ArrangePanes(Size size)
         {
