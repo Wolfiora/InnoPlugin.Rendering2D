@@ -1,6 +1,5 @@
 using System;
 using InnoEditor.Assets;
-using InnoEditor.Core;
 using InnoEditor.ImGui;
 using InnoEditor.Inspection;
 using InnoEditor.Inspection.ImGui;
@@ -19,7 +18,7 @@ namespace Inno.Plugin.Rendering2D;
 /// <param name="previews">
 /// Editor-owned generation-scoped preview service.
 /// </param>
-[EditorModule("rendering2d.asset-documents", order: 400)]
+[EditorModule("rendering2d.asset-documents", order = 400)]
 public sealed class Rendering2DAssetDocumentModule(
     EditorInteractions interactions,
     IEditorPreviewService previews
@@ -27,6 +26,7 @@ public sealed class Rendering2DAssetDocumentModule(
 {
     private IDisposable? m_registration;
     private Rendering2DAssetDocumentProvider? m_provider;
+    private Rendering2DSpritePreviewModule? m_thumbnails;
 
     internal void DrawAnimationWorkspace(
         string path,
@@ -36,8 +36,7 @@ public sealed class Rendering2DAssetDocumentModule(
             return;
         EditorDocumentContext document = interactions.documents.Open(path, assetId);
         m_provider.DrawInspectorHeader(document);
-        interactions.TryGetModule<Rendering2DSpritePreviewModule>(out var thumbnails);
-        m_provider.DrawAnimationWorkspace(document, thumbnails);
+        m_provider.DrawAnimationWorkspace(document, m_thumbnails);
     }
 
     internal void DrawInspectorHeader(
@@ -102,6 +101,7 @@ public sealed class Rendering2DAssetDocumentModule(
     protected override void OnStart(EditorContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        context.modules.TryGet(out m_thumbnails);
         m_provider = new Rendering2DAssetDocumentProvider(interactions.documents, previews, interactions.history);
         m_registration = interactions.documents.RegisterProvider(m_provider);
     }
@@ -113,17 +113,16 @@ public sealed class Rendering2DAssetDocumentModule(
     protected override void OnStop(EditorContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        m_provider?.RetireGestures();
-        m_registration?.Dispose();
-        m_registration = null;
-        m_provider = null;
-    }
-
-    /// <inheritdoc />
-    protected override void OnDispose()
-    {
-        m_registration?.Dispose();
-        m_registration = null;
-        m_provider = null;
+        try
+        {
+            m_provider?.RetireGestures();
+        }
+        finally
+        {
+            m_registration?.Dispose();
+            m_registration = null;
+            m_provider = null;
+            m_thumbnails = null;
+        }
     }
 }

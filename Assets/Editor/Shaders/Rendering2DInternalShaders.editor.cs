@@ -162,7 +162,8 @@ public static class Rendering2DInternalShaders
         SerializationRegistry serialization,
         SerializationContext references
     ) {
-        private readonly GraphDocument m_graph = ShaderGraphDocument.Create(new ShaderDefinition(name, [], [], []), serialization, references);
+        private static readonly ShaderGraphDocument s_document = new();
+        private readonly GraphDocument m_graph = s_document.Create(new ShaderDefinition(name, [], [], []), serialization, references);
         private readonly List<ShaderPropertyDefinition> m_properties = [];
         private readonly List<GraphNodeID> m_stages = [];
         internal GraphDocument graph => m_graph;
@@ -176,7 +177,7 @@ public static class Rendering2DInternalShaders
             if (function.isMissing || function.identity.persistentID == Guid.Empty)
                 throw new ArgumentException("Choose an imported source function.", nameof(function));
             string prefix = stage.ToString();
-            GraphNodeRecord output = Node(prefix, ShaderGraphDocument.C_OUTPUT_DEFINITION_ID);
+            GraphNodeRecord output = Node(prefix, ShaderGraphDocument.OUTPUT_DEFINITION_ID);
             Set(output, "settings", new ShaderGraphStageSettings
             {
                 stage = stage,
@@ -228,11 +229,12 @@ public static class Rendering2DInternalShaders
             var definition = new ShaderDefinition(name, properties, authored?.keywords ?? [], passes.Select(pass => new ShaderPassDefinition(pass.name, ShaderProgramKind.Raster,
                 renderState: new() { cull = ShaderCullMode.None, depthCompare = ShaderCompareFunction.Always, depthWrite = false, blend = pass.blend, colorWriteMask = 15 })),
                 techniques: [new(new("default"), contract, passes.Select(pass => new ShaderTechniquePass(pass.role, pass.name)))]);
-            m_graph.SetMetadata(ShaderGraphDocument.C_DEFINITION_KEY, ShaderGraphDocument.Encode(serialization.Serialize(definition, references), serialization, references));
+            m_graph.SetMetadata(ShaderGraphDocument.DEFINITION_KEY, s_document.Encode(serialization.Serialize(definition, references), serialization, references));
             Layout();
+            var programs = new ShaderGraphPrograms();
             GraphDocument result = m_graph;
             foreach (var pass in passes)
-                result = ShaderGraphPrograms.Bind(result, pass.name, m_stages, serialization, references);
+                result = programs.Bind(result, pass.name, m_stages, serialization, references);
             return result;
         }
 
@@ -280,11 +282,11 @@ public static class Rendering2DInternalShaders
         private void Layout()
         {
             float lane = 60f;
-            foreach (GraphNodeRecord output in m_graph.nodes.Where(node => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
-                         .OrderBy(node => ShaderGraphDocument.Read(node, "settings", new ShaderGraphStageSettings(), serialization, references).stage))
+            foreach (GraphNodeRecord output in m_graph.nodes.Where(node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
+                         .OrderBy(node => s_document.Read(node, "settings", new ShaderGraphStageSettings(), serialization, references).stage))
             {
                 GraphNodeRecord[] nodes = m_graph.nodes.Where(node => node.id == output.id
-                    || ShaderGraphDocument.Read(node, "stage", "", serialization, references) == output.id.value).ToArray();
+                    || s_document.Read(node, "stage", "", serialization, references) == output.id.value).ToArray();
                 GraphNodeRecord[] inputs = nodes.Where(node => node.definitionID == "inno.shader.stage-input").ToArray();
                 GraphNodeRecord[] functions = nodes.Where(node => node.definitionID == "inno.shader.source").ToArray();
                 for (int i = 0; i < inputs.Length; i++)
@@ -307,7 +309,7 @@ public static class Rendering2DInternalShaders
             GraphNodeRecord node,
             string key,
             T value
-        ) => node.SetValue(key, ShaderGraphDocument.Encode(value, serialization, references));
+        ) => node.SetValue(key, s_document.Encode(value, serialization, references));
         internal void Connect(
             GraphNodeRecord from,
             string output,

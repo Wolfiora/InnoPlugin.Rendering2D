@@ -40,7 +40,7 @@ public sealed partial class SpritePreviewPipeline
         else
             return false;
         if (!context.resourceService.TryResolveGraphicsMaterial(
-            Assets.Load<MaterialAsset>(Assets.LocalPath(Rendering2DIds.defaultSpriteMaterialPath)),
+            Assets.Load<MaterialAsset>(AssetPath.Project(Rendering2DIds.defaultSpriteMaterialPath).WithCallerSource()),
             Rendering2DIds.spriteContract,
             Rendering2DIds.alphaRole,
             m_vertices,

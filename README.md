@@ -2,7 +2,14 @@
 
 A source-based 2D rendering plugin for [InnoEngine](https://github.com/FLwolfy/InnoEngine).
 
-`InnoPlugin.Rendering2D` adds an orthographic 2D rendering model without coupling 2D concepts to the engine's rendering core. The plugin is authored entirely against InnoEngine's public scripting APIs and can run directly from this repository or be exported as a self-contained `.iplugin` package.
+`InnoPlugin.Rendering2D` adds an orthographic 2D rendering model without coupling 2D concepts to the engine's rendering core.
+
+> [!WARNING]
+> The migration to the isolated InnoEngine scripting API is incomplete. The full project cannot yet compile or export against the new Editor. The features below describe the original package.
+>
+> Asset paths now resolve from the calling source mount. Shader builders use the current graph API and viewport selection handles `Transform` through `GameBehavior`. Editor registration uses the new order property and cleanup runs in `OnStop`.
+>
+> The isolated worker does not expose the former ImGui controls, direct document and history access, viewport selection, or constructor-injected preview services. Its importers receive a detached source without the generation's native serializer or dependent texture bytes for atlas baking. The original authoring sources and tests remain in place pending a port of these workflows. A runtime-only build cannot validate them.
 
 > [!IMPORTANT]
 > InnoEngine and this plugin are works in progress. APIs and serialized formats may change without backward compatibility. Use matching revisions of both repositories.

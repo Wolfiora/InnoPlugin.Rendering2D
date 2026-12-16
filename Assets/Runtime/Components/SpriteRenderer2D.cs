@@ -319,5 +319,5 @@ public sealed class SpriteRenderer2D : GameBehavior
     }
 
     private static MaterialAsset LoadDefaultMaterial()
-        => Assets.Load<MaterialAsset>(Assets.LocalPath(Rendering2DIds.defaultSpriteMaterialPath));
+        => Assets.Load<MaterialAsset>(AssetPath.Project(Rendering2DIds.defaultSpriteMaterialPath).WithCallerSource());
 }

@@ -204,8 +204,7 @@ public sealed class Rendering2DSceneViewportContributor : EditorViewportContribu
         Transform? transform = context.interactions.selection.selectedTarget switch
         {
             GameObject gameObject when !gameObject.isDestroyed => gameObject.transform,
-            Transform selectedTransform when !selectedTransform.isDestroyed => selectedTransform,
-            GameComponent component when !component.isDestroyed => component.transform,
+            GameBehavior behavior when !behavior.isDestroyed => behavior.transform,
             _ => null
         };
         if (transform is null)

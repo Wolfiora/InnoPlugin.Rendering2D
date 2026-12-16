@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using InnoEditor.Core;
+using InnoEditor.Interactions;
 using InnoEditor.ImGui;
 using InnoEditor.Rendering;
 using InnoEngine.Rendering;
@@ -14,7 +14,7 @@ namespace Inno.Plugin.Rendering2D;
 /// <param name = "previews">
 /// Session-owned offscreen rendering and texture presentation service.
 /// </param>
-[EditorModule("rendering2d.sprite-previews", order: 390)]
+[EditorModule("rendering2d.sprite-previews", order = 390)]
 public sealed class Rendering2DSpritePreviewModule(IEditorPreviewService previews) : EditorModule
 {
     private readonly Dictionary<string, PreviewState> m_states = new(StringComparer.Ordinal);
@@ -63,8 +63,7 @@ public sealed class Rendering2DSpritePreviewModule(IEditorPreviewService preview
 
     /// <inheritdoc/>
     protected override void OnStop(EditorContext context) => ReleaseAll();
-    /// <inheritdoc/>
-    protected override void OnDispose() => ReleaseAll();
+
     private void ReleaseAll()
     {
         foreach (string owner in m_states.Keys.ToArray())

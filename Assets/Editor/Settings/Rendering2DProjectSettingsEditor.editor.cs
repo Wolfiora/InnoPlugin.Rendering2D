@@ -44,7 +44,7 @@ public sealed class Rendering2DProjectSettingsEditor : ProjectSettingEditor<Rend
 
         if (ImGui.Button("Use Plugin Default Pipeline"))
         {
-            setting.pipeline = Assets.Load<RenderPipelineAsset>(Assets.LocalPath("Pipelines/Default2D.irenderpipeline"));
+            setting.pipeline = Assets.Load<RenderPipelineAsset>(AssetPath.Project("Pipelines/Default2D.irenderpipeline").WithCallerSource());
             m_pipelinePath = setting.pipeline.assetPath.ToString();
             m_pipelineError = string.Empty;
         }
