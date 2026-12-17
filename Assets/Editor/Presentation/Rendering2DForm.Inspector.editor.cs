@@ -96,7 +96,18 @@ internal sealed partial class Rendering2DForm
         Vector2[] points,
         Action<Vector2[]> assign
     ) {
-        Hint("Use at least three non-collinear points to define a closed polygon.");
+        Hint("Drag a vertex to edit the selected shape. The Scene shows the transformed outline.");
+        if (Button("Create Square"))
+        {
+            assign([new Vector2(-1, -1), new Vector2(1, -1), new Vector2(1, 1), new Vector2(-1, 1)]);
+            changed = true;
+            return;
+        }
+        if (Polygon("shape", points, false))
+        {
+            assign(points);
+            changed = true;
+        }
         for (int i = 0; i < points.Length; i++)
         {
             Vector2 value = points[i];
@@ -115,7 +126,8 @@ internal sealed partial class Rendering2DForm
         }
         if (Button("Add Point"))
         {
-            assign([.. points, Vector2.ZERO]);
+            Vector2 point = points.Length > 1 ? (points[^1] + points[0]) * 0.5f : new Vector2(points.Length, 0);
+            assign([.. points, point]);
             changed = true;
         }
     }

@@ -11,6 +11,14 @@ In the File Browser, choose **Create → Rendering 2D** to create a native asset
 > [!IMPORTANT]
 > InnoEngine and this plugin are works in progress. APIs and serialized formats may change without backward compatibility. Use matching revisions of both repositories.
 
+## Working with 2D assets
+
+- Install the single Rendering2D archive. `Assets/Canvas` owns the Canvas behavior, event subscriptions, material, shaders and preview. The renderer consumes its world content through the same engine contracts as any other provider.
+- In an atlas, select a region. Use **Automatic Outline** to trace the dominant alpha contour on import. Use **Edit Packed Outline** or **Rectangle Outline**, drag a vertex, then split or remove edges. Coordinates are normalized relative to the untrimmed source.
+- Use the light or shadow Inspector to drag polygon vertices. The selected Scene object shows the transformed polygon. The Inspector stores local coordinates, with the light range applied during rendering.
+- In a Tile Set, set a neighbor condition, orientation and result. Fixed rules use one image. Random rules select a stable variant per cell. Animation rules use the selected speed. Open a Tilemap to paint with the same projection the renderer uses. Choose Rectangle, Hexagon, Isometric or Isometric Z as Y.
+- A native `.ianimation` can target the serialized `SpriteRenderer2D.sprite` property through the engine's property tracks. Use the engine Animation player for graphs and parameters. The Sprite Animation panel supports variable-duration sprite clips, frame events and cross-fades.
+
 ## Features
 
 - Orthographic and pixel-perfect cameras, layer culling, and deterministic Base/Overlay camera stacks
@@ -38,7 +46,7 @@ In the File Browser, choose **Create → Rendering 2D** to create a native asset
 - Native Metal, D3D11, D3D12, and Vulkan smoke validation plus a self-hosted GPU CI matrix
 
 Physics, navigation, audio, skeletal animation, SpriteShape, and Aseprite/PSD importing remain
-separate product lines. The engine's text service and the Canvas plugin own UI fonts, layout, and glyphs;
+separate product lines. The engine's text service and the embedded Canvas module own UI fonts, layout, and glyphs;
 this 2D renderer consumes Canvas world drawables through the neutral view-content contract and does not
 depend on Canvas or embed font and shaping policy. See the
 [implementation status](Assets/Documentation/IMPLEMENTATION_STATUS.md) for the exact completed and pending milestones.
@@ -135,7 +143,7 @@ Material and suppresses that renderer with a diagnostic; the Pipeline never sile
 `SpriteRenderer2D.material`.
 
 Scenes without `Rendering2DSceneSystem` are skipped by this plugin, allowing 2D, 3D, and mixed scenes to coexist in the same project.
-World content from other plugins, including Canvas, enters the same camera view and sorting sequence through `IViewContentSource`. Rendering2D does not reference those plugins. When more than one render model accepts a host output, configure an exact `RenderOutputRoute` instead of relying on plugin order.
+World content from compatible providers, including the embedded Canvas, enters the same camera view and sorting sequence through `IViewContentSource`. Rendering2D does not reference those plugins. When more than one render model accepts a host output, configure an exact `RenderOutputRoute` instead of relying on plugin order.
 
 ## Package and install
 
@@ -229,3 +237,13 @@ This project is available under the [MIT License](LICENSE).
 The isolated worker receives an `AssetEditorFrame` and returns an `AssetEditorPage` with controls, previews and any proposed edit. The Editor owns native widgets, selection, the draft revision, saving and undo history. A gesture can span several input samples. The Editor rejects stale responses if the draft changes or the worker retires.
 
 The plugin keeps its viewport, asset and gameplay logic against logical `InnoEditor.*` / `InnoEngine.*` APIs. It does not access native ImGui pointers or own another event dispatcher or Undo stack.
+
+## Editing a scene
+
+The Scene viewport offers **2D** for an active scene with a 2D extraction system. The plugin supplies its camera, pick regions, icons and tools. Grid and axes are off by default. Middle-drag pans, the wheel zooms and F frames the selection.
+
+- Select a freeform light or shadow caster and choose **Edit Light Shape** or **Edit Shadow Outline**. Drag a vertex in the Scene. The Inspector also supports inserting and removing vertices.
+- Select a tilemap renderer with an editable map. Set the active layer, tile, rotation, flip and tint in the tilemap document. Choose **Tile Palette Brush** or **Erase Tiles** in the Scene. One release edits the same asset draft, so every renderer referencing that source sees the saved change. Save the document to publish the draft to the renderer.
+- Press Escape before releasing to discard the preview. Switching scenes cancels unfinished input. Select **No tool** to return to picking.
+
+The plugin requires an engine build exposing viewport controls and asset editor paths. An older Editor cannot compile the updated Editor scripts.

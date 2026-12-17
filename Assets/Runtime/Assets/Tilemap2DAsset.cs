@@ -9,210 +9,16 @@ using InnoEngine.Serialization;
 namespace Inno.Plugin.Rendering2D;
 
 /// <summary>
-/// Stores one sparse tilemap cell with transform flags and tint.
-/// </summary>
-public struct TilemapCell2D
-{
-    /// <summary>
-    /// Gets or sets integer horizontal cell position.
-    /// </summary>
-    public int x { get; set; }
-
-    /// <summary>
-    /// Gets or sets integer vertical cell position.
-    /// </summary>
-    public int y { get; set; }
-
-    /// <summary>
-    /// Gets or sets the stable TileSet identity.
-    /// </summary>
-    public int tileId { get; set; }
-
-    /// <summary>
-    /// Gets or sets cell tint multiplied with TileSet and renderer tints.
-    /// </summary>
-    public Color color { get; set; }
-
-    /// <summary>
-    /// Gets or sets horizontal mirroring.
-    /// </summary>
-    public bool flipX { get; set; }
-
-    /// <summary>
-    /// Gets or sets vertical mirroring.
-    /// </summary>
-    public bool flipY { get; set; }
-
-    /// <summary>
-    /// Gets or sets clockwise quarter turns in the range zero through three.
-    /// </summary>
-    public int quarterTurns { get; set; }
-}
-
-/// <summary>
-/// Describes one independently ordered tilemap layer.
-/// </summary>
-public struct TilemapLayer2D
-{
-    /// <summary>
-    /// Gets or sets the stable non-negative layer identity.
-    /// </summary>
-    public int id { get; set; }
-
-    /// <summary>
-    /// Gets or sets the author-facing layer name.
-    /// </summary>
-    public string name { get; set; }
-
-    /// <summary>
-    /// Gets or sets whether the layer contributes visible cells.
-    /// </summary>
-    public bool visible { get; set; }
-
-    /// <summary>
-    /// Gets or sets the layer tint.
-    /// </summary>
-    public Color color { get; set; }
-
-    /// <summary>
-    /// Gets or sets relative painter order.
-    /// </summary>
-    public int order { get; set; }
-
-    /// <summary>
-    /// Creates the default visible tilemap layer.
-    /// </summary>
-    /// <returns>
-    /// A white layer with stable identity zero.
-    /// </returns>
-    public static TilemapLayer2D CreateDefault() => new()
-    {
-        id = 0,
-        name = "Ground",
-        visible = true,
-        color = Color.WHITE,
-        order = 0
-    };
-}
-
-/// <summary>
-/// Stores one deterministic sparse chunk of tile cells.
-/// </summary>
-public struct TilemapChunk2D
-{
-    /// <summary>
-    /// Gets or sets the owning layer identity.
-    /// </summary>
-    public int layerId { get; set; }
-
-    /// <summary>
-    /// Gets or sets the horizontal chunk coordinate.
-    /// </summary>
-    public int x { get; set; }
-
-    /// <summary>
-    /// Gets or sets the vertical chunk coordinate.
-    /// </summary>
-    public int y { get; set; }
-
-    /// <summary>
-    /// Gets or sets cells in deterministic Y then X order.
-    /// </summary>
-    public TilemapCell2D[] cells { get; set; }
-}
-
-/// <summary>
-/// Describes one batched sparse-cell write without using sentinel tile identifiers.
-/// </summary>
-public readonly record struct TilemapCellWrite2D
-{
-    private TilemapCellWrite2D(
-        int layerId,
-        int x,
-        int y,
-        bool hasValue,
-        TilemapCell2D value
-    ) {
-        this.layerId = layerId;
-        this.x = x;
-        this.y = y;
-        this.hasValue = hasValue;
-        this.value = value;
-    }
-
-    /// <summary>
-    /// Gets the stable destination layer identity.
-    /// </summary>
-    public int layerId { get; }
-
-    /// <summary>
-    /// Gets the horizontal destination coordinate.
-    /// </summary>
-    public int x { get; }
-
-    /// <summary>
-    /// Gets the vertical destination coordinate.
-    /// </summary>
-    public int y { get; }
-
-    /// <summary>
-    /// Gets whether this write stores a cell instead of removing it.
-    /// </summary>
-    public bool hasValue { get; }
-
-    /// <summary>
-    /// Gets the value stored when <see cref="hasValue"/> is true.
-    /// </summary>
-    public TilemapCell2D value { get; }
-
-    /// <summary>
-    /// Creates a write that stores a cell at its own coordinates.
-    /// </summary>
-    /// <param name="layerId">
-    /// Stable destination layer identity.
-    /// </param>
-    /// <param name="value">
-    /// Complete cell value.
-    /// </param>
-    /// <returns>
-    /// A store operation.
-    /// </returns>
-    public static TilemapCellWrite2D Set(
-        int layerId,
-        TilemapCell2D value
-    ) => new(layerId, value.x, value.y, true, value);
-
-    /// <summary>
-    /// Creates a write that removes a cell when present.
-    /// </summary>
-    /// <param name="layerId">
-    /// Stable destination layer identity.
-    /// </param>
-    /// <param name="x">
-    /// Horizontal cell coordinate.
-    /// </param>
-    /// <param name="y">
-    /// Vertical cell coordinate.
-    /// </param>
-    /// <returns>
-    /// A remove operation.
-    /// </returns>
-    public static TilemapCellWrite2D Remove(
-        int layerId,
-        int x,
-        int y
-    ) => new(layerId, x, y, false, default);
-}
-
-/// <summary>
 /// Stores a sparse, layered, chunked tilemap without expanding empty cells.
 /// </summary>
 [StableTypeID("8bb5f309-b750-4555-b26d-63ca793e5ae6")]
 public sealed class Tilemap2DAsset : AssetObject
 {
+    private readonly Dictionary<ChunkKey, ulong> m_chunkRevisions = [];
     private TilemapLayer2D[] m_layers = [TilemapLayer2D.CreateDefault()];
     private TilemapChunk2D[] m_chunks = [];
-    private readonly Dictionary<ChunkKey, ulong> m_chunkRevisions = [];
+    private GridLayout m_layout;
+    private Vector2 m_cellGap;
     private Vector2 m_cellSize = Vector2.ONE;
     private int m_chunkSize = 32;
     private ulong m_revision = 1;
@@ -227,11 +33,57 @@ public sealed class Tilemap2DAsset : AssetObject
         set
         {
             if (ReferenceEquals(field, value))
+            {
                 return;
+            }
             field = value;
             InvalidateAllChunks();
         }
     }
+
+    /// <summary>
+    /// Gets or sets the cell projection shared by painting, culling and rendering.
+    /// </summary>
+    [SerializableProperty]
+    public GridLayout layout
+    {
+        get => m_layout;
+        set
+        {
+            if (m_layout != value)
+            {
+                m_layout = value;
+                InvalidateAllChunks();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets spacing in local units. A negative gap permits overlapping tiles.
+    /// </summary>
+    [SerializableProperty]
+    public Vector2 cellGap
+    {
+        get => m_cellGap;
+        set
+        {
+            if (!m_cellGap.Equals(value))
+            {
+                m_cellGap = value;
+                InvalidateAllChunks();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the local grid for this map. The layer ID is the depth in Isometric Z as Y.
+    /// </summary>
+    public Grid2D grid
+        => new(
+            new Vector3(MathF.Max(0.0001f, cellSize.x), MathF.Max(0.0001f, cellSize.y), 1f),
+            new Vector3(cellGap.x, cellGap.y, 0f),
+            layout
+        );
 
     /// <summary>
     /// Gets or sets world dimensions of one cell.
@@ -243,7 +95,9 @@ public sealed class Tilemap2DAsset : AssetObject
         set
         {
             if (m_cellSize.Equals(value))
+            {
                 return;
+            }
             m_cellSize = value;
             InvalidateAllChunks();
         }
@@ -259,9 +113,13 @@ public sealed class Tilemap2DAsset : AssetObject
         set
         {
             if (value <= 0)
+            {
                 throw new ArgumentOutOfRangeException(nameof(value), "Tilemap chunk size must be positive.");
+            }
             if (m_chunkSize == value)
+            {
                 return;
+            }
             m_chunkSize = value;
             RepartitionChunks();
         }
@@ -303,7 +161,7 @@ public sealed class Tilemap2DAsset : AssetObject
     /// <summary>
     /// Gets the last runtime revision that changed one sparse chunk.
     /// </summary>
-    /// <param name="layerId">
+    /// <param name="layerID">
     /// Stable layer identity.
     /// </param>
     /// <param name="chunkX">
@@ -316,13 +174,12 @@ public sealed class Tilemap2DAsset : AssetObject
     /// The non-zero revision, or zero when the chunk has never existed in this generation.
     /// </returns>
     public ulong GetChunkRevision(
-        int layerId,
+        int layerID,
         int chunkX,
         int chunkY
-    )
-        => m_chunkRevisions.TryGetValue(new ChunkKey(layerId, chunkX, chunkY), out ulong value)
-            ? value
-            : 0;
+    ) => m_chunkRevisions.TryGetValue(new ChunkKey(layerID, chunkX, chunkY), out ulong value)
+         ? value
+         : 0;
 
     /// <summary>
     /// Replaces all layers after validating stable identities.
@@ -338,16 +195,20 @@ public sealed class Tilemap2DAsset : AssetObject
         ArgumentNullException.ThrowIfNull(layers);
         TilemapLayer2D[] values = layers.ToArray();
         if (values.Length == 0 || values.Any(static layer => layer.id < 0 || string.IsNullOrWhiteSpace(layer.name)))
+        {
             throw new ArgumentException("A tilemap requires at least one named layer with a non-negative ID.", nameof(layers));
+        }
         if (values.Select(static layer => layer.id).Distinct().Count() != values.Length)
+        {
             throw new ArgumentException("Tilemap layer IDs must be unique.", nameof(layers));
+        }
         this.layers = values;
     }
 
     /// <summary>
     /// Creates or replaces one sparse cell.
     /// </summary>
-    /// <param name="layerId">
+    /// <param name="layerID">
     /// Stable destination layer identity.
     /// </param>
     /// <param name="cell">
@@ -357,11 +218,9 @@ public sealed class Tilemap2DAsset : AssetObject
     /// Thrown when the layer is undefined.
     /// </exception>
     public void SetCell(
-        int layerId,
+        int layerID,
         TilemapCell2D cell
-    ) {
-        _ = ApplyCells([TilemapCellWrite2D.Set(layerId, cell)]);
-    }
+    ) => _ = ApplyCells([TilemapCellWrite2D.Set(layerID, cell)]);
 
     /// <summary>
     /// Removes one sparse cell and its chunk when the chunk becomes empty.
@@ -372,7 +231,7 @@ public sealed class Tilemap2DAsset : AssetObject
     /// <param name="y">
     /// Vertical cell coordinate.
     /// </param>
-    /// <param name="layerId">
+    /// <param name="layerID">
     /// Stable layer identity.
     /// </param>
     /// <returns>
@@ -381,10 +240,8 @@ public sealed class Tilemap2DAsset : AssetObject
     public bool RemoveCell(
         int x,
         int y,
-        int layerId = 0
-    ) {
-        return ApplyCells([TilemapCellWrite2D.Remove(layerId, x, y)]) != 0;
-    }
+        int layerID = 0
+    ) => ApplyCells([TilemapCellWrite2D.Remove(layerID, x, y)]) != 0;
 
     /// <summary>
     /// Applies a batch of sparse writes while rebuilding each affected chunk at most once.
@@ -405,12 +262,16 @@ public sealed class Tilemap2DAsset : AssetObject
         var grouped = new Dictionary<ChunkKey, Dictionary<CellKey, TilemapCellWrite2D>>();
         foreach (TilemapCellWrite2D write in writes)
         {
-            if (!m_layers.Any(layer => layer.id == write.layerId))
-                throw new InvalidOperationException($"Tilemap layer '{write.layerId}' is not defined.");
+            if (!m_layers.Any(layer => layer.id == write.layerID))
+            {
+                throw new InvalidOperationException($"Tilemap layer '{write.layerID}' is not defined.");
+            }
             (int chunkX, int chunkY) = GetChunkCoordinates(write.x, write.y);
-            var chunkKey = new ChunkKey(write.layerId, chunkX, chunkY);
+            var chunkKey = new ChunkKey(write.layerID, chunkX, chunkY);
             if (!grouped.TryGetValue(chunkKey, out Dictionary<CellKey, TilemapCellWrite2D>? chunkWrites))
+            {
                 grouped.Add(chunkKey, chunkWrites = []);
+            }
             chunkWrites[new CellKey(write.x, write.y)] = write;
         }
 
@@ -419,11 +280,13 @@ public sealed class Tilemap2DAsset : AssetObject
         {
             int chunkIndex = FindChunk(key);
             TilemapChunk2D existing = chunkIndex >= 0
-                ? m_chunks[chunkIndex]
-                : new TilemapChunk2D { layerId = key.layerId, x = key.x, y = key.y, cells = [] };
+                                      ? m_chunks[chunkIndex]
+                                      : new TilemapChunk2D { layerId = key.layerID, x = key.x, y = key.y, cells = [] };
             var cells = new Dictionary<CellKey, TilemapCell2D>();
             foreach (TilemapCell2D cell in existing.cells ?? [])
+            {
                 cells[new CellKey(cell.x, cell.y)] = cell;
+            }
 
             int chunkChanges = 0;
             foreach ((CellKey cellKey, TilemapCellWrite2D write) in chunkWrites)
@@ -431,7 +294,9 @@ public sealed class Tilemap2DAsset : AssetObject
                 if (!write.hasValue)
                 {
                     if (cells.Remove(cellKey))
+                    {
                         chunkChanges++;
+                    }
                     continue;
                 }
                 TilemapCell2D normalized = write.value;
@@ -439,30 +304,36 @@ public sealed class Tilemap2DAsset : AssetObject
                 normalized.y = write.y;
                 normalized.quarterTurns = ((normalized.quarterTurns % 4) + 4) % 4;
                 if (cells.TryGetValue(cellKey, out TilemapCell2D current)
-                    && EqualityComparer<TilemapCell2D>.Default.Equals(current, normalized))
-                {
+                    && EqualityComparer<TilemapCell2D>.Default.Equals(current, normalized)
+                ) {
                     continue;
                 }
                 cells[cellKey] = normalized;
                 chunkChanges++;
             }
             if (chunkChanges == 0)
+            {
                 continue;
+            }
 
             changed += chunkChanges;
             if (cells.Count == 0)
             {
                 if (chunkIndex >= 0)
+                {
                     m_chunks = m_chunks.Where((
                         _,
                         index
                     ) => index != chunkIndex).ToArray();
+                }
             }
             else
             {
                 existing.cells = SortCells(cells.Values);
                 if (chunkIndex >= 0)
+                {
                     m_chunks[chunkIndex] = existing;
+                }
                 else
                 {
                     Array.Resize(ref m_chunks, m_chunks.Length + 1);
@@ -484,7 +355,7 @@ public sealed class Tilemap2DAsset : AssetObject
     /// <param name="y">
     /// Vertical cell coordinate.
     /// </param>
-    /// <param name="layerId">
+    /// <param name="layerID">
     /// Stable layer identity.
     /// </param>
     /// <param name="cell">
@@ -496,13 +367,14 @@ public sealed class Tilemap2DAsset : AssetObject
     public bool TryGetCell(
         int x,
         int y,
-        int layerId,
+        int layerID,
         out TilemapCell2D cell
     ) {
         ValidateChunkSize();
         (int chunkX, int chunkY) = GetChunkCoordinates(x, y);
-        int chunkIndex = Array.FindIndex(m_chunks, candidate =>
-            candidate.layerId == layerId && candidate.x == chunkX && candidate.y == chunkY);
+        int chunkIndex = Array.FindIndex(m_chunks, candidate => (
+            candidate.layerId == layerID && candidate.x == chunkX && candidate.y == chunkY
+        ));
         if (chunkIndex >= 0)
         {
             TilemapCell2D[] cells = m_chunks[chunkIndex].cells ?? [];
@@ -520,7 +392,7 @@ public sealed class Tilemap2DAsset : AssetObject
     /// <summary>
     /// Gets the layer descriptor for a stable identity.
     /// </summary>
-    /// <param name="layerId">
+    /// <param name="layerID">
     /// Stable layer identity.
     /// </param>
     /// <param name="layer">
@@ -530,10 +402,10 @@ public sealed class Tilemap2DAsset : AssetObject
     /// <see langword="true"/> when the layer exists.
     /// </returns>
     public bool TryGetLayer(
-        int layerId,
+        int layerID,
         out TilemapLayer2D layer
     ) {
-        int index = Array.FindIndex(m_layers, candidate => candidate.id == layerId);
+        int index = Array.FindIndex(m_layers, candidate => candidate.id == layerID);
         layer = index >= 0 ? m_layers[index] : default;
         return index >= 0;
     }
@@ -541,7 +413,9 @@ public sealed class Tilemap2DAsset : AssetObject
     private void ValidateChunkSize()
     {
         if (chunkSize <= 0)
+        {
             throw new InvalidOperationException("Tilemap chunk size must be positive.");
+        }
     }
 
     private (int x, int y) GetChunkCoordinates(
@@ -550,14 +424,14 @@ public sealed class Tilemap2DAsset : AssetObject
     ) => (FloorDivide(x, chunkSize), FloorDivide(y, chunkSize));
 
     private int FindChunk(ChunkKey key)
-        => Array.FindIndex(m_chunks, candidate =>
-            candidate.layerId == key.layerId && candidate.x == key.x && candidate.y == key.y);
+        => Array.FindIndex(m_chunks, candidate => (
+            candidate.layerId == key.layerID && candidate.x == key.x && candidate.y == key.y
+        ));
 
     private void RepartitionChunks()
     {
         TilemapCellWrite2D[] writes = m_chunks
-            .SelectMany(static chunk => (chunk.cells ?? [])
-                .Select(cell => TilemapCellWrite2D.Set(chunk.layerId, cell)))
+            .SelectMany(static chunk => (chunk.cells ?? []).Select(cell => TilemapCellWrite2D.Set(chunk.layerId, cell)))
             .ToArray();
         m_chunks = [];
         m_chunkRevisions.Clear();
@@ -586,7 +460,9 @@ public sealed class Tilemap2DAsset : AssetObject
     {
         m_revision++;
         if (m_revision == 0)
+        {
             m_revision = 1;
+        }
         return m_revision;
     }
 
@@ -609,7 +485,7 @@ public sealed class Tilemap2DAsset : AssetObject
             .ToArray();
 
     private readonly record struct ChunkKey(
-        int layerId,
+        int layerID,
         int x,
         int y
     );
