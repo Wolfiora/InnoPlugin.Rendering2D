@@ -13,11 +13,10 @@ namespace Inno.Plugin.Rendering2D;
 
 internal sealed class Rendering2DFrame
 {
-    internal required Camera2D camera { get; init; }
+    internal required RenderView view { get; init; }
+    internal required int cameraPriority { get; init; }
     internal required int pixelWidth { get; init; }
     internal required int pixelHeight { get; init; }
-    internal required Matrix viewTransform { get; init; }
-    internal required Matrix projectionTransform { get; init; }
     internal required float[] viewMatrix { get; init; }
     internal required float[] projectionMatrix { get; init; }
     internal required Rect worldBounds { get; init; }
@@ -38,16 +37,22 @@ internal sealed class Rendering2DFrame
     internal required Rendering2DPickRecord[] pickRecords { get; init; }
     internal required string[] diagnostics { get; init; }
 
+    internal (Vector2 topLeft, Vector2 horizontal, Vector2 vertical) pickSpace
+    {
+        get
+        {
+            Vector2 horizontal = Vector2.Transform(new Vector2(2f * viewHalfWidth, 0f), viewRotation);
+            Vector2 vertical = Vector2.Transform(new Vector2(0f, -2f * viewHalfHeight), viewRotation);
+            return (viewCenter - (horizontal + vertical) * 0.5f, horizontal, vertical);
+        }
+    }
+
     internal GameObject? Pick(
         float normalizedX,
         float normalizedY
     ) {
-        float localX = (normalizedX * 2f - 1f) * viewHalfWidth;
-        float localY = (1f - normalizedY * 2f) * viewHalfHeight;
-        Vector2 rotated = Vector2.Transform(
-            new Vector2(localX, localY),
-            viewRotation);
-        Vector2 world = viewCenter + rotated;
+        (Vector2 topLeft, Vector2 horizontal, Vector2 vertical) = pickSpace;
+        Vector2 world = topLeft + horizontal * normalizedX + vertical * normalizedY;
         for (int index = pickRecords.Length - 1; index >= 0; index--)
         {
             Rendering2DPickRecord record = pickRecords[index];
@@ -59,6 +64,33 @@ internal sealed class Rendering2DFrame
 }
 
 internal sealed record Rendering2DFrameSequence(Rendering2DFrame[] frames);
+
+internal readonly record struct Rendering2DCameraSnapshot(
+    string id,
+    Vector3 position,
+    Quaternion rotation,
+    float orthographicSize,
+    GameLayerMask cullingMask,
+    bool pixelPerfect,
+    bool clearTarget,
+    Color clearColor,
+    PostProcessProfile2DAsset? postProcess,
+    int priority
+) {
+    internal static Rendering2DCameraSnapshot Capture(Camera2D camera)
+        => new(
+            $"2D/{camera.identity.persistentID:D}",
+            camera.transform.worldPosition,
+            camera.transform.worldRotation,
+            camera.orthographicSize,
+            camera.cullingMask,
+            camera.pixelPerfect,
+            camera.clearTarget,
+            camera.clearColor,
+            camera.postProcess,
+            camera.priority
+        );
+}
 
 internal readonly record struct Rendering2DPostProcessSettings(
     float exposure,
@@ -497,13 +529,12 @@ internal static class Rendering2DFrameCollector
 
     internal static Rendering2DFrame Collect(
         Rendering2DSceneScope scope,
-        Camera2D camera,
+        Rendering2DCameraSnapshot camera,
         int pixelWidth,
         int pixelHeight,
         Rendering2DViewportOptions? options
     ) {
         ArgumentNullException.ThrowIfNull(scope);
-        ArgumentNullException.ThrowIfNull(camera);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelWidth);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelHeight);
         Rendering2DProjectSettings settings = GetSettings();
@@ -516,36 +547,39 @@ internal static class Rendering2DFrameCollector
             defaultMaterial = null;
         }
 
-        CameraState cameraState = CreateCameraState(
-            camera,
-            pixelWidth,
-            pixelHeight,
-            settings.defaultPixelsPerUnit);
-        ViewContentItem[] externalItems = options is { viewContent: not null, content: not null }
-            ? options.viewContent.Collect(new ViewContentContext(
+        CameraState cameraState = CreateCameraState(camera, pixelWidth, pixelHeight, settings.defaultPixelsPerUnit);
+        var view = new RenderView(
+            camera.id,
+            new RenderViewport(0, 0, pixelWidth, pixelHeight),
+            cameraState.view,
+            cameraState.projection,
+            camera.cullingMask.value
+        );
+        ViewContentItem[] externalItems = [];
+        if (options is { viewContent: not null, content: not null })
+        {
+            var context = new ViewContentContext(
                 options.content,
                 options.sessionId,
-                new RenderView(
-                    $"2D/{camera.identity.persistentID:D}",
-                    new RenderViewport(0, 0, pixelWidth, pixelHeight),
-                    cameraState.view,
-                    cameraState.projection,
-                    camera.cullingMask.value),
+                view,
                 options.frameIndex,
                 options.deltaTime,
                 options.input,
-                options.views)).ToArray()
-            : [];
-        Rendering2DLight[] lights = CollectLights(scope, camera, cameraState.bounds);
-        Rendering2DShadowCaster[] shadowCasters = CollectShadowCasters(scope, camera, cameraState.bounds);
+                options.views
+            );
+            externalItems = options.viewContent.Collect(context).ToArray();
+        }
+        Rendering2DLight[] lights = CollectLights(scope, cameraState.bounds);
+        Rendering2DShadowCaster[] shadowCasters = CollectShadowCasters(scope, camera.cullingMask, cameraState.bounds);
         List<MaskSnapshot> masks = CollectMasks(
             scope,
-            camera,
+            camera.cullingMask,
             settings,
             cameraState.bounds,
             defaultMaterial,
             diagnostics,
-            out bool masksUnavailable);
+            out bool masksUnavailable
+        );
         var quads = new List<Rendering2DQuad>();
         int sequence = 0;
         CollectViewportGuides(
@@ -622,16 +656,19 @@ internal static class Rendering2DFrameCollector
             left,
             right
         ) => left.sortKey.CompareTo(right.sortKey));
-        (Rendering2DDrawBatch[] batches, Rendering2DSceneDraw[] sceneDraws) =
-            BuildSceneDraws(quads, externalItems, settings, camera,
-                Math.Max(1, settings.maximumQuadsPerBatch));
+        (Rendering2DDrawBatch[] batches, Rendering2DSceneDraw[] sceneDraws) = BuildSceneDraws(
+            quads,
+            externalItems,
+            settings,
+            camera.cullingMask,
+            Math.Max(1, settings.maximumQuadsPerBatch)
+        );
         return new Rendering2DFrame
         {
-            camera = camera,
+            view = view,
+            cameraPriority = camera.priority,
             pixelWidth = pixelWidth,
             pixelHeight = pixelHeight,
-            viewTransform = cameraState.view,
-            projectionTransform = cameraState.projection,
             viewMatrix = ToColumnMajor(cameraState.view),
             projectionMatrix = ToColumnMajor(cameraState.projection),
             worldBounds = cameraState.bounds,
@@ -651,44 +688,6 @@ internal static class Rendering2DFrameCollector
             masksUnavailable = masksUnavailable,
             pickRecords = BuildPickRecords(quads),
             diagnostics = diagnostics.Distinct(StringComparer.Ordinal).ToArray()
-        };
-    }
-
-    private static Rendering2DFrame Empty(
-        Camera2D camera,
-        int pixelWidth,
-        int pixelHeight,
-        float pixelsPerUnit,
-        List<string> diagnostics,
-        Rendering2DViewportOptions? options
-    ) {
-        CameraState state = CreateCameraState(camera, pixelWidth, pixelHeight, pixelsPerUnit);
-        return new Rendering2DFrame
-        {
-            camera = camera,
-            pixelWidth = pixelWidth,
-            pixelHeight = pixelHeight,
-            viewTransform = state.view,
-            projectionTransform = state.projection,
-            viewMatrix = ToColumnMajor(state.view),
-            projectionMatrix = ToColumnMajor(state.projection),
-            worldBounds = state.bounds,
-            viewCenter = state.center,
-            viewHalfWidth = state.halfWidth,
-            viewHalfHeight = state.halfHeight,
-            viewRotation = state.rotation,
-            clearTarget = options?.clearTargetOverride ?? camera.clearTarget,
-            clearColor = ToRenderClearColor(options?.clearColorOverride ?? camera.clearColor),
-            defaultMaterial = null,
-            postProcess = CapturePostProcess(camera.postProcess),
-            lights = [],
-            shadowCasters = [],
-            batches = [],
-            sceneDraws = [],
-            maskBatches = [],
-            masksUnavailable = false,
-            pickRecords = [],
-            diagnostics = diagnostics.ToArray()
         };
     }
 
@@ -716,22 +715,26 @@ internal static class Rendering2DFrameCollector
         int width,
         int height
     ) {
-        CameraState state = CreateCameraState(camera, width, height,
-            GetSettings().defaultPixelsPerUnit);
-        return new RenderView($"2D/{camera.identity.persistentID:D}",
-            new RenderViewport(0, 0, width, height), state.view, state.projection,
-            camera.cullingMask.value);
+        Rendering2DCameraSnapshot snapshot = Rendering2DCameraSnapshot.Capture(camera);
+        CameraState state = CreateCameraState(snapshot, width, height, GetSettings().defaultPixelsPerUnit);
+        return new RenderView(
+            snapshot.id,
+            new RenderViewport(0, 0, width, height),
+            state.view,
+            state.projection,
+            snapshot.cullingMask.value
+        );
     }
 
     private static CameraState CreateCameraState(
-        Camera2D camera,
+        Rendering2DCameraSnapshot camera,
         int width,
         int height,
         float projectPixelsPerUnit
     ) {
         float pixelsPerUnit = MathF.Max(0.001f, projectPixelsPerUnit);
         float halfHeight = MathF.Max(0.001f, camera.orthographicSize);
-        Vector3 cameraWorld = camera.transform.worldPosition;
+        Vector3 cameraWorld = camera.position;
         if (camera.pixelPerfect)
         {
             halfHeight = height / (2f * pixelsPerUnit);
@@ -739,7 +742,7 @@ internal static class Rendering2DFrameCollector
             cameraWorld.y = MathF.Round(cameraWorld.y * pixelsPerUnit) / pixelsPerUnit;
         }
         float halfWidth = halfHeight * width / height;
-        float angle = camera.transform.worldRotation.ToEulerAnglesZYX().z;
+        float angle = camera.rotation.ToEulerAnglesZYX().z;
         Quaternion viewRotation = Quaternion.CreateFromAxisAngle(Vector3.FORWARD, angle);
         Matrix view = Matrix.CreateRotationZ(-angle)
             * Matrix.CreateTranslation(-cameraWorld.x, -cameraWorld.y, 0f);
@@ -776,7 +779,6 @@ internal static class Rendering2DFrameCollector
 
     private static Rendering2DLight[] CollectLights(
         Rendering2DSceneScope scope,
-        Camera2D camera,
         Rect cameraBounds
     ) {
         var lights = new List<Rendering2DLight>();
@@ -828,7 +830,7 @@ internal static class Rendering2DFrameCollector
 
     private static Rendering2DShadowCaster[] CollectShadowCasters(
         Rendering2DSceneScope scope,
-        Camera2D camera,
+        GameLayerMask cullingMask,
         Rect cameraBounds
     ) {
         var result = new List<Rendering2DShadowCaster>();
@@ -840,7 +842,7 @@ internal static class Rendering2DFrameCollector
                 ShadowCaster2D caster = indexedCasters[casterIndex];
                 if (!caster.gameObject.activeInHierarchy
                     || !caster.isActiveAndEnabled
-                    || !camera.cullingMask.Contains(caster.gameObject.layer)
+                    || !cullingMask.Contains(caster.gameObject.layer)
                     || caster.shape is not { Length: >= 3 })
                 {
                     continue;
@@ -900,7 +902,7 @@ internal static class Rendering2DFrameCollector
 
     private static List<MaskSnapshot> CollectMasks(
         Rendering2DSceneScope scope,
-        Camera2D camera,
+        GameLayerMask cullingMask,
         Rendering2DProjectSettings settings,
         Rect cameraBounds,
         MaterialAsset? defaultMaterial,
@@ -909,7 +911,7 @@ internal static class Rendering2DFrameCollector
     ) {
         unavailable = false;
         var result = new List<MaskSnapshot>();
-        Dictionary<string, List<int>> consumers = CollectMaskConsumers(scope, camera, settings, cameraBounds);
+        Dictionary<string, List<int>> consumers = CollectMaskConsumers(scope, cullingMask, settings, cameraBounds);
         if (consumers.Count == 0)
             return result;
         foreach (Rendering2DSceneEntry entry in scope.entries)
@@ -922,8 +924,8 @@ internal static class Rendering2DFrameCollector
                 SpriteMask2D mask = indexed.mask;
                 if (!owner.activeInHierarchy
                     || !mask.isActiveAndEnabled
-                    || !camera.cullingMask.Contains(owner.layer))
-                {
+                    || !cullingMask.Contains(owner.layer)
+                ) {
                     continue;
                 }
                 if (!consumers.TryGetValue(mask.sortingLayer, out List<int>? orders))
@@ -1947,7 +1949,7 @@ internal static class Rendering2DFrameCollector
 
     private static Dictionary<string, List<int>> CollectMaskConsumers(
         Rendering2DSceneScope scope,
-        Camera2D camera,
+        GameLayerMask cullingMask,
         Rendering2DProjectSettings settings,
         Rect cameraBounds
     ) {
@@ -1955,7 +1957,7 @@ internal static class Rendering2DFrameCollector
         foreach (Rendering2DSceneEntry entry in scope.entries)
             foreach (Rendering2DDrawable drawable in entry.snapshot.drawables)
             {
-                if (!drawable.owner.activeInHierarchy || !camera.cullingMask.Contains(drawable.owner.layer)
+                if (!drawable.owner.activeInHierarchy || !cullingMask.Contains(drawable.owner.layer)
                     || drawable.sprite is not { isActiveAndEnabled: true } sprite
                     || sprite.maskInteraction == SpriteMaskInteraction2D.None
                     || sprite.material is not { isMissing: false }
@@ -2013,7 +2015,7 @@ internal static class Rendering2DFrameCollector
         IReadOnlyList<Rendering2DQuad> quads,
         IReadOnlyList<ViewContentItem> externalItems,
         Rendering2DProjectSettings settings,
-        Camera2D camera,
+        GameLayerMask cullingMask,
         int maximumQuadsPerBatch
     ) {
         var candidates = new List<SceneDrawCandidate>(quads.Count + externalItems.Count);
@@ -2023,7 +2025,7 @@ internal static class Rendering2DFrameCollector
         foreach (ViewContentItem item in externalItems)
         {
             GameObject? owner = item.owner.Resolve<GameObject>();
-            if (owner is null || !owner.activeInHierarchy || !camera.cullingMask.Contains(owner.layer))
+            if (owner is null || !owner.activeInHierarchy || !cullingMask.Contains(owner.layer))
                 continue;
             candidates.Add(new SceneDrawCandidate(
                 CreateGroupedSortKey(owner, settings, "default", 0, sequence++),

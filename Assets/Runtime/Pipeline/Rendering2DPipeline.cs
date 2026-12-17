@@ -276,12 +276,7 @@ public sealed class Rendering2DPipeline : RenderPipeline
         IReadOnlyDictionary<Rendering2DDrawBatch, PreparedBatch> preparedByBatch
     ) {
         var result = new List<PreparedSceneDraw>(frame.sceneDraws.Length);
-        var view = new RenderView(
-            $"2D/{frame.camera.identity.persistentID:D}",
-            new RenderViewport(0, 0, frame.pixelWidth, frame.pixelHeight),
-            frame.viewTransform,
-            frame.projectionTransform,
-            frame.camera.cullingMask.value);
+        RenderView view = frame.view;
         foreach (Rendering2DSceneDraw draw in frame.sceneDraws)
         {
             if (draw.batch is Rendering2DDrawBatch batch)

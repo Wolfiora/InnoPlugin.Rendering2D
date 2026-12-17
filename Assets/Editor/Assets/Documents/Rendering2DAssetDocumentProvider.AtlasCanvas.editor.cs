@@ -1,173 +1,122 @@
 using System;
-using System.Linq;
-using System.Numerics;
 using InnoEditor.Assets;
-using InnoEditor.ImGui;
-using InnoEditor.Inspection;
-using InnoEditor.Inspection.ImGui;
-using InnoEditor.Rendering;
+using InnoEngine.Mathematics;
 using InnoEngine.Rendering;
-using Rect = InnoEngine.Mathematics.Rect;
 
 namespace Inno.Plugin.Rendering2D;
-internal sealed partial class Rendering2DAssetDocumentProvider
+
+public sealed partial class Rendering2DAssetDocumentProvider
 {
     private sealed partial class AtlasDraft
     {
         private int m_selectedSlice;
-        private byte[]? m_dragBefore;
-        private byte[]? m_editBaseline;
         private Rect m_dragRect;
-        internal override bool isEditing => m_dragBefore is not null;
+        private string? m_drag;
+        private float m_dragScale;
 
-        internal override byte[]? TakeGestureBefore() => CompleteGesture();
-        internal override byte[]? CompleteGesture()
+        private bool DrawSource()
         {
-            byte[]? before = m_dragBefore;
-            m_dragBefore = null;
-            return before;
-        }
-
-        internal override void DrawInspector(
-            InspectionDrawContext context,
-            IEditorPreviewService previews,
-            IInspectionPropertyEditService edits,
-            bool readOnly
-        ) {
-            var draftEdits = (InspectorDraftEdits)edits;
-            byte[] before = draftEdits.current;
-            m_editBaseline = before;
-            ImGui.BeginDisabled(readOnly);
-            bool changed;
-            try
-            {
-                changed = Draw(previews);
-            }
-            catch
-            {
-                Restore(before);
-                throw;
-            }
-            finally
-            {
-                ImGui.EndDisabled();
-                m_editBaseline = null;
-            }
-
-            if (!readOnly && m_dragBefore is not null && !ImGui.IsMouseButtonDown())
-            {
-                byte[] gesture = m_dragBefore;
-                m_dragBefore = null;
-                draftEdits.RecordApplied(gesture, "Edit Atlas Slice");
-            }
-            else if (!readOnly && changed && m_dragBefore is null)
-                draftEdits.RecordApplied(before, "Edit Sprite Atlas");
             if (m_sources.Length == 0)
-                return;
+            {
+                return false;
+            }
+            form.Heading("Selected Source");
             m_sourceIndex = Math.Clamp(m_sourceIndex, 0, m_sources.Length - 1);
-            if (!EditorUISession.current.widgets.SectionHeader("Selected Source", "Choose a texture using the standard asset selector or drag it from the File Browser."))
-                return;
-            Property("name", "Name", () => m_sources[m_sourceIndex].name, value => m_sources[m_sourceIndex].name = value);
-            Property<TextureAsset?>("texture", "Color Texture", () => m_sources[m_sourceIndex].texture, value => m_sources[m_sourceIndex].texture = value);
-            Property<TextureAsset?>("normal", "Normal Map", () => m_sources[m_sourceIndex].normalMap, value => m_sources[m_sourceIndex].normalMap = value);
-            Property<TextureAsset?>("emission", "Emission Map", () => m_sources[m_sourceIndex].emissionMap, value => m_sources[m_sourceIndex].emissionMap = value);
-            void Property<T>(
-                string path,
-                string label,
-                Func<T> getter,
-                Action<T> setter
-            ) => context.properties.DrawValue(context.editorContext, this, "atlas.source." + path, label, typeof(T), () => getter(), value => setter(value is T typed ? typed : default!), edits, readOnly);
+            ref SpriteAtlasSource2D source = ref m_sources[m_sourceIndex];
+            string name = source.name ?? string.Empty;
+            TextureAsset? color = source.texture;
+            TextureAsset? normal = source.normalMap;
+            TextureAsset? emission = source.emissionMap;
+            bool changed = form.Text("Name", ref name);
+            changed |= form.Asset("Color Texture", ref color);
+            changed |= form.Asset("Normal Map", ref normal);
+            changed |= form.Asset("Emission Map", ref emission);
+            if (changed)
+            {
+                source.name = name;
+                source.texture = color;
+                source.normalMap = normal;
+                source.emissionMap = emission;
+            }
+            return changed;
         }
 
-        private bool DrawSourceCanvas(
-            IEditorPreviewService previews,
-            byte[] before
-        ) {
+        private bool DrawSourceCanvas()
+        {
             if (!TryGetSelectedSource(out TextureAsset? texture) || texture is null || texture.isMissing)
-                return false;
-            ImGui.SeparatorText("Source Canvas");
-            EditorUISession.current.widgets.Hint("Click a sprite to select it. Drag its body to move, or its lower-right corner to resize.");
-            if (!previews.TryGetTexture(texture, out EditorPreviewHandle handle))
             {
-                EditorUISession.current.widgets.Hint("Source preview preparing...");
+                return false;
+            }
+            if (texture.width < 1 || texture.height < 1)
+            {
                 return false;
             }
 
-            float scale = MathF.Min(MathF.Max(1f, ImGui.GetContentRegionAvailable().X) / Math.Max(1, texture.width), 320f * EditorUISession.current.widgets.style.zoom / Math.Max(1, texture.height));
-            Vector2 origin = ImGui.GetCursorPosition();
-            Vector2 screen = ImGui.GetCursorScreenPosition();
-            previews.Draw(handle, new Vector2(Math.Max(1, texture.width) * scale, Math.Max(1, texture.height) * scale));
-            Vector2 after = ImGui.GetCursorPosition();
+            form.Heading("Source Canvas");
+            form.Hint("Select a sprite, drag its body to move it, or drag its lower-right corner to resize it.");
+            float scale = MathF.Min(form.width / texture.width, 320f / texture.height);
+            form.Canvas(texture.height * scale);
+            form.items.Add(
+                new AssetEditorItem(
+                    string.Empty,
+                    "image",
+                    string.Empty,
+                    bounds: [0, 0, texture.width * scale, texture.height * scale],
+                    assetID: texture.identity.persistentID
+                )
+            );
             bool changed = false;
-            ImGui.PushStyleColor(ImGuiCol.Button, Vector4.Zero);
-            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(1, 1, 1, 0.12f));
-            ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(1, 1, 1, 0.2f));
-            try
+            for (int index = 0; index < Math.Min(m_slices.Count, 4096); index++)
             {
-                for (int index = 0; index < m_slices.Count && index < 4096; index++)
+                SpriteAtlasSlice2D slice = m_slices[index];
+                if (slice.sourceIndex != m_sourceIndex)
                 {
-                    var slice = m_slices[index];
-                    if (slice.sourceIndex != m_sourceIndex)
-                        continue;
-                    float x = Math.Clamp(slice.pixelRect.x, 0f, texture.width);
-                    float y = Math.Clamp(slice.pixelRect.y, 0f, texture.height);
-                    float right = Math.Clamp(slice.pixelRect.x + slice.pixelRect.width, x, texture.width);
-                    float bottom = Math.Clamp(slice.pixelRect.y + slice.pixelRect.height, y, texture.height);
-                    if (right <= x || bottom <= y)
-                        continue;
-                    Vector2 minimum = screen + new Vector2(x, y) * scale;
-                    Vector2 maximum = screen + new Vector2(right, bottom) * scale;
-                    ImGui.SetCursorPosition(origin + new Vector2(x, y) * scale);
-                    Vector2 extent = maximum - minimum;
-                    float grip = MathF.Min(10f * EditorUISession.current.widgets.style.zoom, MathF.Min(extent.X, extent.Y) / 3f);
-                    _ = ImGui.Button("##slice:" + slice.id.value, new Vector2(extent.X, MathF.Max(1f, extent.Y - grip)));
-                    if (ImGui.IsItemClicked())
-                        m_selectedSlice = index;
-                    if (ImGui.IsItemActive() && ImGui.IsMouseButtonDown() && (ImGui.GetMouseDragDelta().LengthSquared() > 0f))
-                    {
-                        if (m_dragBefore is null)
-                        {
-                            m_dragBefore = before;
-                            m_dragRect = slice.pixelRect;
-                        }
-
-                        Vector2 delta = ImGui.GetMouseDragDelta();
-                        float movedX = Math.Clamp(MathF.Round(m_dragRect.x + delta.X / scale), 0, MathF.Max(0, texture.width - slice.pixelRect.width));
-                        float movedY = Math.Clamp(MathF.Round(m_dragRect.y + delta.Y / scale), 0, MathF.Max(0, texture.height - slice.pixelRect.height));
-                        slice.pixelRect = new Rect(movedX, movedY, slice.pixelRect.width, slice.pixelRect.height);
-                        m_slices[index] = slice;
-                        changed = true;
-                    }
-
-                    ImGui.SetCursorPosition(origin + new Vector2(right, bottom) * scale - new Vector2(grip));
-                    _ = ImGui.Button("##resize:" + slice.id.value, new Vector2(grip));
-                    if (ImGui.IsItemClicked())
-                        m_selectedSlice = index;
-                    if (ImGui.IsItemActive() && ImGui.IsMouseButtonDown() && ImGui.GetMouseDragDelta().LengthSquared() > 0f)
-                    {
-                        if (m_dragBefore is null)
-                        {
-                            m_dragBefore = before;
-                            m_dragRect = slice.pixelRect;
-                        }
-
-                        Vector2 delta = ImGui.GetMouseDragDelta();
-                        float resizedWidth = Math.Clamp(MathF.Round(m_dragRect.width + delta.X / scale), 1f, texture.width - m_dragRect.x);
-                        float resizedHeight = Math.Clamp(MathF.Round(m_dragRect.height + delta.Y / scale), 1f, texture.height - m_dragRect.y);
-                        slice.pixelRect = new Rect(m_dragRect.x, m_dragRect.y, resizedWidth, resizedHeight);
-                        m_slices[index] = slice;
-                        changed = true;
-                    }
-
-                    ImGui.DrawRectangle(minimum, maximum, ImGui.ToPackedColor(index == m_selectedSlice ? EditorPalette.warning : EditorPalette.textDisabled), 0, index == m_selectedSlice ? 2f : 1f);
+                    continue;
                 }
-            }
-            finally
-            {
-                ImGui.PopStyleColor(3);
-                ImGui.SetCursorPosition(after);
-            }
+                string move = "move/" + slice.id.value;
+                string resize = "resize/" + slice.id.value;
+                bool resizing = form.input.control == resize;
+                if (resizing || form.input.control == move)
+                {
+                    if (form.input.value == "press")
+                    {
+                        m_selectedSlice = index;
+                        m_dragRect = slice.pixelRect;
+                        m_dragScale = scale;
+                        m_drag = Guid.NewGuid().ToString("N");
+                    }
+                    else if (m_drag is not null && m_selectedSlice == index)
+                    {
+                        float dx = MathF.Round(form.input.x / m_dragScale);
+                        float dy = MathF.Round(form.input.y / m_dragScale);
+                        float x = Math.Clamp(m_dragRect.x, 0, texture.width - 1);
+                        float y = Math.Clamp(m_dragRect.y, 0, texture.height - 1);
+                        float w = Math.Clamp(m_dragRect.width, 1, texture.width);
+                        float h = Math.Clamp(m_dragRect.height, 1, texture.height);
+                        slice.pixelRect = resizing
+                            ? new Rect(x, y, Math.Clamp(w + dx, 1, texture.width - x), Math.Clamp(h + dy, 1, texture.height - y))
+                            : new Rect(Math.Clamp(x + dx, 0, texture.width - w), Math.Clamp(y + dy, 0, texture.height - h), w, h);
+                        m_slices[index] = slice;
+                        changed = true;
+                        form.gesture = m_drag;
+                        if (form.input.value == "release")
+                        {
+                            m_drag = null;
+                        }
+                    }
+                }
 
+                Rect area = slice.pixelRect;
+                float[] body = [area.x * scale, area.y * scale, area.width * scale, area.height * scale];
+                float grip = Math.Clamp(Math.Min(body[2], body[3]) * 0.3f, 2, 10);
+                float[] corner = [body[0] + body[2] - grip, body[1] + body[3] - grip, grip, grip];
+                string color = m_selectedSlice == index ? "#FFAD37" : "#B0BEC5";
+                form.items.Add(new AssetEditorItem(string.Empty, "rect", string.Empty, color, body));
+                form.items.Add(new AssetEditorItem(string.Empty, "fill", string.Empty, color, corner));
+                form.items.Add(new AssetEditorItem(move, "hit", string.Empty, bounds: body));
+                form.items.Add(new AssetEditorItem(resize, "hit", string.Empty, bounds: corner));
+            }
+            form.EndCanvas();
             return changed;
         }
     }

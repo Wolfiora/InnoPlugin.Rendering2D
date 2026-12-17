@@ -1,15 +1,12 @@
 # InnoPlugin.Rendering2D
 
-A source-based 2D rendering plugin for [InnoEngine](https://github.com/FLwolfy/InnoEngine).
+A source-based 2D rendering plugin for [InnoEngine](https://github.com/Wolfiora/InnoEngine).
 
 `InnoPlugin.Rendering2D` adds an orthographic 2D rendering model without coupling 2D concepts to the engine's rendering core.
 
-> [!WARNING]
-> The migration to the isolated InnoEngine scripting API is incomplete. The full project cannot yet compile or export against the new Editor. The features below describe the original package.
->
-> Asset paths now resolve from the calling source mount. Shader builders use the current graph API and viewport selection handles `Transform` through `GameBehavior`. Editor registration uses the new order property and cleanup runs in `OnStop`.
->
-> The isolated worker does not expose the former ImGui controls, direct document and history access, viewport selection, or constructor-injected preview services. Its importers receive a detached source without the generation's native serializer or dependent texture bytes for atlas baking. The original authoring sources and tests remain in place pending a port of these workflows. A runtime-only build cannot validate them.
+The package includes the runtime and the full Editor source. Open the Scene viewport to navigate and pick objects. Open Game to see the camera output. Both views render through the engine's isolated scene execution path.
+
+In the File Browser, choose **Create → Rendering 2D** to create a native asset. Select it to edit its draft in the Inspector. The dockable **Sprite Animation** panel shares the selected animation's draft and undo history. Saving publishes the source through the Editor's asset pipeline. A worker can supply controls and propose changes without owning the document, the window or the undo stack.
 
 > [!IMPORTANT]
 > InnoEngine and this plugin are works in progress. APIs and serialized formats may change without backward compatibility. Use matching revisions of both repositories.
@@ -48,7 +45,7 @@ depend on Canvas or embed font and shaping policy. See the
 
 ## Requirements
 
-- A current checkout or build of [InnoEngine](https://github.com/FLwolfy/InnoEngine)
+- A current checkout or build of [InnoEngine](https://github.com/Wolfiora/InnoEngine)
 - The .NET SDK 10.0.402 and C# 14 toolchain declared in `global.json`
 - Any platform support packs and native dependencies required by InnoEngine
 
@@ -73,11 +70,11 @@ dotnet run --project ../InnoEngine/entry/InnoEngine.Editor -- .
 
 The editor imports the authored content under `Assets/` and regenerates `Library/`, IDE project files, logs, and other local state. The same launch command accepts a project path with a trailing directory separator.
 
-The pipeline publishes diagnostics through `InnoEngine.Diagnostics.Diagnostic` and `DiagnosticSeverity`, using the reporter supplied by `RenderPipelineContext`. 尚未产生可用 Shader 目标产物时，灯光、阴影和后处理的 `NOT_READY` 与对应的输出不可用状态为 Warning；编译失败、缺失目标产物或契约/程序失败才报 Error，准备完成后解析临时诊断。`Rendering2DModel` accepts host `RenderOutputSession` values and publishes Camera2D output. Scene input comes from the identity-backed content scope; the plugin does not require an engine-owned 2D scene bridge or a native backend API.
+The pipeline reports diagnostics through `RenderPipelineContext`. Missing shader products during preparation produce a temporary warning. Compilation and contract failures report errors. `Rendering2DModel` publishes camera output to the requested `RenderOutputSession`. The Scene view uses its own navigation parameters and shares the same frame collector without creating a temporary camera object.
 
 ## GPU validation
 
-Rendering2D 的 `.ishadersource` 使用 BGFX SC 的跨目标写法；向量常量显式写出所有分量，避免 macOS Metal 可编译但 Windows HLSL 拒绝的单参数 `vec3`/`vec4` 构造。Pipeline 在判断各阶段能否绘制前一次性预热当前帧需要的灯光、阴影与后处理材质，使冷启动的 shader 编译可并行推进；产物未准备好时不以降级画面冒充完整输出。安装两份插件包后的 `../TestProject/Tools/Shaders/ShaderCompatibilityProbe.csproj` 在 Windows 上逐一编译 D3D11、D3D12、Vulkan、OpenGL 和离线 Metal 的正式 Shader Graph。
+Shader sources use explicit vector components for cross-target BGFX compilation. The pipeline prepares the lighting, shadow and post-processing materials for a frame together. It reports an unavailable output until the required programs are ready.
 
 On macOS arm64, build the Editor and run the project through a finite Metal smoke session with:
 
@@ -197,10 +194,10 @@ For the full feature contract, authoring APIs, camera composition rules, custom 
 
 ## Authoring tests
 
-The GPU workflow targets InnoEngine commit `d5b24a73d0dbaaec5870fe682fbe67c89f02dc45`.
+The GPU workflow targets InnoEngine commit `d390e577cf858753fbbb62749fc35336094e7e43`.
 The animator lifecycle test opens its scene through `World.LoadNewScene` inside an active
 `SceneWorld` scope and binds its asset lookup through an `AssetExecutionContext` instance.
-Full authoring validation remains blocked by the isolated Editor API gaps described above.
+The native draft test replaces the active editor and checks that unsaved edits and the saved baseline remain available.
 Manual runs may supply an explicit engine revision.
 
 `Tools/Test-Authoring.ps1` compiles the current plugin through the formal Build entry, regenerates IDE
@@ -229,6 +226,6 @@ This project is available under the [MIT License](LICENSE).
 
 ## Editor presentation ownership
 
-Editor controls use `EditorUISession.current.widgets` during the host's synchronous drawing scope. The host owns transient widget state, native context access and continuous Inspector gestures. Asset document providers record neutral draft changes through the shared History service and forward the active gesture key and edited component metadata. History availability checks resolve the current document; expected source bytes are validated when applying a change, so sequential samples in one transaction remain undoable.
+The isolated worker receives an `AssetEditorFrame` and returns an `AssetEditorPage` with controls, previews and any proposed edit. The Editor owns native widgets, selection, the draft revision, saving and undo history. A gesture can span several input samples. The Editor rejects stale responses if the draft changes or the worker retires.
 
 The plugin keeps its viewport, asset and gameplay logic against logical `InnoEditor.*` / `InnoEngine.*` APIs. It does not access native ImGui pointers or own another event dispatcher or Undo stack.

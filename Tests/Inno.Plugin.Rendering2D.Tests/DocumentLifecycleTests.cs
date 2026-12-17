@@ -1,67 +1,128 @@
 using System;
 using System.IO;
-using System.Numerics;
+using System.Linq;
+using Xunit;
 using Inno.Adapter.Modules.DotNet;
+using Inno.Adapter.Serialization.DotNet;
+using Inno.Assets;
+using Inno.Assets.Pipeline;
+using Inno.Core.Diagnostics;
 using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Core.Logging;
+using Inno.Core.Serialization;
+using Inno.Editor.Assets;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
-using Inno.Editor.Rendering;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
-using Inno.Rendering;
-using Inno.Rendering.Assets;
-using Xunit;
 
 namespace Inno.Plugin.Rendering2D.Tests;
 
 public sealed class DocumentLifecycleTests
 {
     [Fact]
-    public void ProviderRegistrationPreservesNeutralDraftsWithoutReadingCandidateAssets()
+    public void ReplacingTheEditorRetainsDirtyNativeDraftsAndTheirSavedBaseline()
     {
         string root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "Rendering2D-Documents-" + Guid.NewGuid().ToString("N")));
-        Directory.CreateDirectory(Path.Combine(root, "Assets"));
+        string sources = Path.Combine(root, "Assets");
+        Directory.CreateDirectory(sources);
         try
         {
             using var modules = new ModuleHost(new ModuleHostOptions
             {
                 catalogSource = new DotNetAssemblyCatalogSource(typeof(DocumentLifecycleTests).Assembly)
             });
+            modules.Register("Rendering2D.Tests.Runtime", [typeof(SpriteAnimation2DAsset).Assembly]);
+            modules.Register("Rendering2D.Tests.Editor", [typeof(Rendering2DAssetDocumentProvider).Assembly]);
             using var types = new TypeCatalog(modules, new ReflectionTypeCatalogSource());
+            types.Rebuild();
+            using var serialization = new SerializationRegistry(types, new ReflectionSerializationMetadataSource());
+            using var diagnostics = new DiagnosticHub();
             using var logs = new LogRouter();
             using var identities = new IdentityAllocator();
-            var context = new EditorContext(root, new EditorKeyboardPolicy(KeyModifier.Control, "Ctrl"));
-            using var runtime = new EditorInteractionRuntime(context, types, logs, [types, identities]);
-            runtime.Start();
-            IEditorDocumentService documents = runtime.interactions.documents;
-            IDisposable placeholder = documents.RegisterProvider(new PendingProvider());
-            EditorDocumentContext retained = documents.Open("Assets/Flight.ispriteanimation2d", Guid.NewGuid());
-            retained.SetViewParameter("draft", "frozen neutral draft");
-            retained.SetViewParameter("baseline", "frozen neutral baseline");
-            documents.SetDirty(retained.documentID);
-            placeholder.Dispose();
-
-            // There is deliberately no Asset Pipeline or native UI context during registry activation.
-            using (var first = new Rendering2DAssetDocumentModule(runtime.interactions, new UnavailablePreviews()))
+            using IDisposable identityScope = identities.EnterScope();
+            AssetPipelineOptions options = AssetPipelineOptions.Create(sources, Path.Combine(root, "Library")) with
             {
-                first.Start(context);
-                Assert.True(retained.isProviderAvailable);
-                Assert.True(retained.isDirty);
-                Assert.Equal("frozen neutral draft", retained.viewParameters["draft"]);
-                Assert.Equal("Flight", retained.title);
-                _ = documents.Open("Assets/Map.itilemap2d", Guid.NewGuid());
-                first.Stop(context);
-                Assert.False(retained.isProviderAvailable);
+                enableFileSystemWatcher = false
+            };
+            using var pipeline = new AssetPipeline(modules, types, serialization, identities, diagnostics, logs, options);
+            AssetPath path = AssetPath.Project("Flight.ispriteanimation2d");
+            AssetPath map = AssetPath.Project("Map.itilemap2d");
+            using (new AssetExecutionContext().EnterScope(pipeline))
+            {
+                Assert.True(Rendering2DAssets.SaveAnimation(path, new SpriteAnimation2DAsset()));
+                Assert.True(Rendering2DAssets.SaveTilemap(map, new Tilemap2DAsset()));
             }
 
-            using var replacement = new Rendering2DAssetDocumentModule(runtime.interactions, new UnavailablePreviews());
-            replacement.Start(context);
+            var context = new EditorContext(root, new EditorKeyboardPolicy(KeyModifier.Control, "Ctrl"));
+            using var runtime = new EditorInteractionRuntime(context, types, logs, [types, identities, serialization], moduleIDs: []);
+            runtime.Start();
+            IEditorDocumentService documents = runtime.interactions.documents;
+            EditorDocumentContext retained;
+            byte[] baseline;
+            byte[] replacement;
+            using AssetDraftDocuments<byte[]> maps = Documents(".itilemap2d", "maps");
+            maps.Start();
+            using (AssetDraftDocuments<byte[]> animations = Documents(".ispriteanimation2d", "animations"))
+            {
+                animations.Start();
+                Guid id = animations.Open(path);
+                retained = Assert.Single(documents.documents);
+                Assert.Equal("Flight.ispriteanimation2d", retained.title);
+                AssetDraftAssignment draft = animations.CaptureDraft(id);
+                baseline = draft.data;
+                var provider = new Rendering2DAssetDocumentProvider();
+                AssetEditorPage page = Present(provider, draft, new AssetEditorInput());
+                string add = Assert.Single(page.items, item => item.label == "Add Clip").id;
+                replacement = Assert.IsType<byte[]>(Present(provider, draft, new AssetEditorInput(add, "click")).replacement);
+                draft.data = replacement;
+                EditorActionResult edit = animations.ApplyEdit(new AssetDraftEdit { entries = [draft] }, null, default);
+                Assert.True(edit.succeeded, edit.message);
+                Assert.True(retained.isDirty);
+                _ = maps.Open(map);
+            }
+            Assert.False(retained.isProviderAvailable);
+
+            // The replacement editor receives the host's draft even while its source is unavailable.
+            string source = Path.Combine(sources, path.localPath);
+            File.Move(source, source + ".pending");
+            using AssetDraftDocuments<byte[]> restored = Documents(".ispriteanimation2d", "animations");
+            restored.Start();
             Assert.True(retained.isProviderAvailable);
+            Assert.True(retained.isDirty);
             Assert.Equal(2, documents.documents.Count);
-            Assert.Equal("frozen neutral baseline", retained.viewParameters["baseline"]);
-            replacement.Stop(context);
+            AssetDraftAssignment current = restored.CaptureDraft(retained.assetID);
+            Assert.Equal(replacement, current.data);
+            AssetEditorPage reopened = Present(new Rendering2DAssetDocumentProvider(), current, new AssetEditorInput());
+            Assert.Contains(reopened.items, item => item.label == "Name" && item.value == "Idle");
+            Assert.Null(reopened.replacement);
+            File.Move(source + ".pending", source);
+            Assert.Equal(baseline, File.ReadAllBytes(source));
+
+            AssetDraftDocuments<byte[]> Documents(
+                string extension,
+                string name
+            ) => new(pipeline, serialization, runtime.interactions, name, name, extension, name, bytes => bytes, bytes => bytes);
+
+            AssetEditorPage Present(
+                Rendering2DAssetDocumentProvider provider,
+                AssetDraftAssignment draft,
+                AssetEditorInput input
+            ) {
+                using var scope = new AuthoringAssetScope(types, serialization, []);
+                var request = new AssetEditorRequest(
+                    draft.assetID,
+                    types.GetTypeRef(typeof(SpriteAnimation2DAsset)).stableID,
+                    draft.revision,
+                    draft.data,
+                    false,
+                    [],
+                    [],
+                    input
+                );
+                return provider.Edit(new AssetEditorFrame(request, scope));
+            }
         }
         finally
         {
@@ -69,42 +130,5 @@ public sealed class DocumentLifecycleTests
             Assert.StartsWith(temporaryRoot, root, StringComparison.OrdinalIgnoreCase);
             Directory.Delete(root, recursive: true);
         }
-    }
-
-    private sealed class PendingProvider : EditorDocumentProvider
-    {
-        public override string id => Rendering2DIds.assetDocumentProvider;
-        public override bool CanOpen(string assetPath) => assetPath.EndsWith(".ispriteanimation2d", StringComparison.Ordinal);
-        public override bool supportsRevert => false;
-        public override bool Save(EditorDocumentContext context) => throw new InvalidOperationException("Candidate assets are unavailable.");
-        public override bool Revert(EditorDocumentContext context) => throw new InvalidOperationException("Candidate assets are unavailable.");
-    }
-
-    private sealed class UnavailablePreviews : IEditorPreviewService
-    {
-        public uint deviceGeneration => throw Unavailable();
-        public bool TryRender(
-            EditorViewportComposition composition,
-            out EditorPreviewHandle handle
-        ) => throw Unavailable();
-        public void ReleaseRendered(string viewportID) => throw Unavailable();
-        public bool TryGetTexture(
-            TextureAsset texture,
-            out EditorPreviewHandle handle
-        ) => throw Unavailable();
-        public bool TryGetTextureArtifact(
-            RenderTextureArtifactReference texture,
-            int pixelWidth,
-            int pixelHeight,
-            out EditorPreviewHandle handle
-        ) => throw Unavailable();
-        public bool IsReady(EditorPreviewHandle handle) => throw Unavailable();
-        public void Draw(
-            EditorPreviewHandle handle,
-            Vector2 logicalSize
-        ) => throw Unavailable();
-        public bool Release(EditorPreviewHandle handle) => throw Unavailable();
-        public void ReleaseAll() => throw Unavailable();
-        private static InvalidOperationException Unavailable() => new("A candidate registration must not use presentation services.");
     }
 }

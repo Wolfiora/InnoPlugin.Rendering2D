@@ -70,16 +70,6 @@ public static class Rendering2DIds
     public const string pipelineCreation = "inno.rendering.2d.asset-create.pipeline";
 
     /// <summary>
-    /// Gets the native 2D asset draft document provider identity.
-    /// </summary>
-    public const string assetDocumentProvider = "inno.rendering.2d.asset-documents";
-
-    /// <summary>
-    /// Gets the reload-safe native 2D asset draft History protocol identity.
-    /// </summary>
-    public const string assetDraftHistory = "inno.rendering.2d.asset-draft-history";
-
-    /// <summary>
     /// Gets the Sprite Atlas importer protocol identity.
     /// </summary>
     public const string spriteAtlasImporter = "inno.rendering.2d.sprite-atlas";

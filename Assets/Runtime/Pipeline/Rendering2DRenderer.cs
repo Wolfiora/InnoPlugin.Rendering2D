@@ -442,7 +442,7 @@ public static class Rendering2DRenderer
             Camera2D camera = plan.cameras[index];
             frames[index] = Rendering2DFrameCollector.Collect(
                 scope,
-                camera,
+                Rendering2DCameraSnapshot.Capture(camera),
                 pixelWidth,
                 pixelHeight,
                 new Rendering2DViewportOptions
@@ -519,13 +519,66 @@ public static class Rendering2DRenderer
             if (cache.frame is not null && cache.fingerprint == fingerprint && options?.viewContent is null)
                 return cache.frame;
             Rendering2DFrame collected = Rendering2DFrameCollector.Collect(
-                scope, camera, pixelWidth, pixelHeight, options);
+                scope,
+                Rendering2DCameraSnapshot.Capture(camera),
+                pixelWidth,
+                pixelHeight,
+                options
+            );
             RouteInput([collected], options);
             var frame = new Rendering2DViewportFrame(collected);
             cache.fingerprint = fingerprint;
             cache.frame = frame;
             return frame;
         }
+    }
+
+    /// <summary>
+    /// Collects an independent orthographic view without creating a scene object or dispatching gameplay input.
+    /// </summary>
+    /// <param name="scope">
+    /// The scenes visible to this view.
+    /// </param>
+    /// <param name="pose">
+    /// Camera world transform and positive vertical half-height in world units.
+    /// </param>
+    /// <param name="pixelWidth">
+    /// Horizontal target extent in pixels.
+    /// </param>
+    /// <param name="pixelHeight">
+    /// Vertical target extent in pixels.
+    /// </param>
+    /// <param name="options">
+    /// View identity, presentation and extra content for this submission.
+    /// </param>
+    /// <returns>
+    /// The rendered layer and its matching pick sample.
+    /// </returns>
+    public static Rendering2DViewportFrame CreateOrthographicFrame(
+        Rendering2DSceneScope scope,
+        (Vector3 position, Quaternion rotation, float orthographicSize) pose,
+        int pixelWidth,
+        int pixelHeight,
+        Rendering2DViewportOptions options
+    ) {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pose.orthographicSize);
+        scope.Refresh();
+        var camera = new Rendering2DCameraSnapshot(
+            "2D/" + options.sessionId,
+            pose.position,
+            pose.rotation,
+            pose.orthographicSize,
+            GameLayerMask.everything,
+            pixelPerfect: false,
+            clearTarget: true,
+            clearColor: Color.DARKGRAY,
+            postProcess: null,
+            priority: 0
+        );
+        Rendering2DFrame frame = Rendering2DFrameCollector.Collect(scope, camera, pixelWidth, pixelHeight, options);
+        return new Rendering2DViewportFrame(frame);
     }
 
     private static void RouteInput(
@@ -537,9 +590,7 @@ public static class Rendering2DRenderer
         for (int frameIndex = frames.Count - 1; frameIndex >= 0; frameIndex--)
         {
             Rendering2DFrame frame = frames[frameIndex];
-            var view = new RenderView($"2D/{frame.camera.identity.persistentID:D}",
-                new RenderViewport(0, 0, frame.pixelWidth, frame.pixelHeight),
-                frame.viewTransform, frame.projectionTransform, frame.camera.cullingMask.value);
+            RenderView view = frame.view;
             for (int drawIndex = frame.sceneDraws.Length - 1; drawIndex >= 0; drawIndex--)
             {
                 Rendering2DSceneDraw draw = frame.sceneDraws[drawIndex];
@@ -1058,17 +1109,35 @@ public sealed class Rendering2DViewportFrame
 
     internal IReadOnlyList<string> diagnostics => m_frame.diagnostics;
 
-    internal int primaryCameraPriority => m_frame.camera.priority;
+    internal int primaryCameraPriority => m_frame.cameraPriority;
 
     /// <summary>
     /// Gets the exact world-to-view matrix used by this immutable viewport snapshot.
     /// </summary>
-    public Matrix viewMatrix => m_frame.viewTransform;
+    public Matrix viewMatrix => m_frame.view.viewMatrix;
 
     /// <summary>
     /// Gets the exact view-to-clip matrix used by this immutable viewport snapshot.
     /// </summary>
-    public Matrix projectionMatrix => m_frame.projectionTransform;
+    public Matrix projectionMatrix => m_frame.view.projectionMatrix;
+
+    /// <summary>
+    /// Enumerates the visible hit regions in draw order for a detached pointer sample.
+    /// </summary>
+    /// <returns>
+    /// The owner, world bounds and image-to-world basis of each region, from back to front.
+    /// </returns>
+    public IEnumerable<(GameObject owner, Rect bounds, Vector2 topLeft, Vector2 horizontal, Vector2 vertical)> GetPickRegions()
+    {
+        foreach (Rendering2DFrame frame in m_frames)
+        {
+            (Vector2 topLeft, Vector2 horizontal, Vector2 vertical) = frame.pickSpace;
+            foreach (Rendering2DPickRecord record in frame.pickRecords)
+            {
+                yield return (record.gameObject, record.bounds, topLeft, horizontal, vertical);
+            }
+        }
+    }
 
     /// <summary>
     /// Finds the frontmost visible object at normalized viewport coordinates.

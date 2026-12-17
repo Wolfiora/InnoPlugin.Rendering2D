@@ -1,180 +1,290 @@
 using System;
-using InnoEditor.Annotations;
-using InnoEditor.Core;
-using InnoEditor.ImGui;
-using InnoEditor.Inspection;
-using InnoEditor.Inspection.ImGui;
-using InnoEditor.Scene;
+using System.Collections.Generic;
+using System.Linq;
+using InnoEditor.Assets;
+using InnoEngine.Mathematics;
 using InnoEngine.Scene;
-using InnoEngine.Settings;
 
 namespace Inno.Plugin.Rendering2D;
+
 /// <summary>
-/// Organizes 2D components around authoring tasks and records edits through the scene owner.
+/// Presents 2D behavior snapshots while the editor owns component identity, validation and history.
 /// </summary>
-/// <param name = "edits">
-/// Scene-owned atomic property and History coordinator.
-/// </param>
-[InspectionDrawer(typeof(SpriteRenderer2D))]
-[InspectionDrawer(typeof(SpriteAnimator2D))]
-[InspectionDrawer(typeof(TilemapRenderer2D))]
-[InspectionDrawer(typeof(SortingGroup2D))]
-[InspectionDrawer(typeof(Camera2D))]
-[InspectionDrawer(typeof(Light2D))]
-[InspectionDrawer(typeof(SpriteMask2D))]
-[InspectionDrawer(typeof(ShadowCaster2D))]
-[InspectionDrawer(typeof(ParticleSystem2D))]
-public sealed class Rendering2DComponentInspectionDrawer(SceneEdits edits) : InspectionDrawer<GameBehavior>
+public sealed class Rendering2DComponentInspectionDrawer : IElementEditor
 {
-    private readonly EditorDisplayNames m_displayNames = new();
+    private readonly Dictionary<Guid, Dictionary<string, string>> m_views = [];
 
     /// <inheritdoc/>
-    public override string icon => IconIDs.FILE;
+    public IReadOnlyList<Type> elementTypes { get; } =
+    [
+        typeof(SpriteRenderer2D),
+        typeof(SpriteAnimator2D),
+        typeof(TilemapRenderer2D),
+        typeof(SortingGroup2D),
+        typeof(Camera2D),
+        typeof(Light2D),
+        typeof(SpriteMask2D),
+        typeof(ShadowCaster2D),
+        typeof(ParticleSystem2D)
+    ];
 
     /// <inheritdoc/>
-    protected override (string, Action<string>?) BindName(
-        InspectionDrawContext context,
-        GameBehavior target
-    ) => (m_displayNames.Nicify(target.GetType().Name), null);
-
-    /// <inheritdoc/>
-    protected override void Draw(
-        InspectionDrawContext context,
-        GameBehavior target
+    public AssetEditorPage Edit(
+        AssetEditorFrame frame,
+        object element
     ) {
-        if (target is SpriteRenderer2D sprite)
+        if (!m_views.TryGetValue(frame.assetID, out Dictionary<string, string>? choices))
         {
-            DrawProperties(context, ["sprite", "primitive", "drawMode", "size", "pivot", "pixelsPerUnit", "flipX", "flipY", "sampling", "material", "color", "blendMode"]);
-            if (sprite.material is null || sprite.material.isMissing)
-                EditorUISession.current.widgets.Hint("Assign a Sprite Material to render this object.");
-            DrawSorting(context, target, sprite.sortingLayer, value => sprite.sortingLayer = value);
-            DrawProperties(context, ["orderInLayer", "maskInteraction", "receiveLighting", "normalMap", "emissionMap", "emissionColor", "lightBlendStyles"]);
-            if (EditorUISession.current.widgets.SectionHeader("Advanced", "Culling padding and pointer occlusion do not change the sprite artwork."))
-                DrawProperties(context, ["boundsPadding", "pointerPassThrough"]);
-            return;
-        }
-
-        if (target is SpriteAnimator2D animator)
-        {
-            DrawProperties(context, ["animation"]);
-            if (animator.animation is SpriteAnimation2DAsset animation && !animation.isMissing)
+            if (m_views.Count >= 128)
             {
-                EditorUISession.current.widgets.PropertyRow("animation-clip", "Clip", () =>
-                {
-                    string label = animation.TryGetClip(animator.clipId, out SpriteAnimationClip2D clip) ? ClipName(clip) : "Choose a clip";
-                    if (!EditorUISession.current.widgets.BeginBoundedCombo("##clip", label))
-                        return;
-                    try
-                    {
-                        foreach (SpriteAnimationClip2D candidate in animation.clips)
-                        {
-                            if (ImGui.Selectable(ClipName(candidate) + "##" + candidate.id, candidate.id == animator.clipId))
-                                edits.ChangeProperty(animator, nameof(animator.clipId), () => animator.clipId = candidate.id, "Choose Animation Clip");
-                        }
-
-                        if (animation.clips.Length == 0)
-                            EditorUISession.current.widgets.Hint("The animation library is empty. Open it to create a clip.");
-                    }
-                    finally
-                    {
-                        EditorUISession.current.widgets.EndBoundedCombo();
-                    }
-                });
-                if (ImGui.Button("Edit Animation"))
-                    context.interactions.SetSelection(animation);
+                m_views.Remove(m_views.Keys.First());
             }
-
-            DrawProperties(context, ["playOnStart", "speed"]);
-            if (!animator.gameObject.TryGetComponent<SpriteRenderer2D>(out _))
-                EditorUISession.current.widgets.Hint("Add a Sprite Renderer to this GameObject to display its animation.");
-            return;
+            choices = new Dictionary<string, string>(StringComparer.Ordinal);
+            m_views.Add(frame.assetID, choices);
         }
-
-        if (target is SortingGroup2D group)
+        var form = new Rendering2DForm(frame) { choices = choices };
+        switch (element)
         {
-            DrawSorting(context, target, group.sortingLayer, value => group.sortingLayer = value);
-            DrawProperties(context, ["orderInLayer"]);
-            return;
-        }
-
-        if (target is ParticleSystem2D particles)
-        {
-            DrawProperties(context, ["effect", "playOnStart", "seed"]);
-            if (particles.effect is { isMissing: false } && ImGui.Button("Edit Particle Effect"))
-                context.interactions.SetSelection(particles.effect);
-            DrawSorting(context, target, particles.sortingLayer, value => particles.sortingLayer = value);
-            DrawProperties(context, ["orderInLayer"]);
-            return;
-        }
-
-        if (target is SpriteMask2D mask)
-        {
-            DrawProperties(context, ["sprite", "primitive", "material", "size", "pivot", "pixelsPerUnit", "flipX", "flipY", "sampling", "alphaCutoff"]);
-            DrawSorting(context, target, mask.sortingLayer, value => mask.sortingLayer = value);
-            DrawProperties(context, ["frontOrder", "backOrder"]);
-            if (EditorUISession.current.widgets.SectionHeader("Advanced", "Padding expands culling bounds without changing mask coverage."))
-                DrawProperties(context, ["boundsPadding"]);
-            return;
-        }
-
-        if (target is TilemapRenderer2D tilemap)
-        {
-            DrawProperties(context, ["tilemap", "material", "color", "blendMode", "sampling"]);
-            if (tilemap.tilemap is not null && ImGui.Button("Edit Tilemap"))
-                context.interactions.SetSelection(tilemap.tilemap);
-            DrawSorting(context, target, tilemap.sortingLayer, value => tilemap.sortingLayer = value);
-            DrawProperties(context, ["orderInLayer", "receiveLighting", "normalMap", "emissionMap", "emissionColor", "lightBlendStyles"]);
-            return;
-        }
-
-        context.DrawProperties();
-    }
-
-    internal static string ClipName(SpriteAnimationClip2D clip) => string.IsNullOrWhiteSpace(clip.name) ? "Unnamed clip" : clip.name;
-    private static void DrawProperties(
-        InspectionDrawContext context,
-        string[] properties
-    ) {
-        foreach (string property in properties)
-        {
-            if (context.HasProperty(property))
-                context.DrawProperty(property);
-        }
-    }
-
-    private void DrawSorting(
-        InspectionDrawContext context,
-        GameBehavior target,
-        string current,
-        Action<string> assign
-    ) {
-        ImGui.SeparatorText("Sorting");
-        SortingLayer2DDefinition[] layers = Settings.Get<Rendering2DProjectSettings>(Rendering2DProjectSettings.id).sortingLayers;
-        string label = "Missing layer · " + current;
-        foreach (SortingLayer2DDefinition layer in layers)
-        {
-            if (layer.localId == current)
-                label = layer.name;
-        }
-
-        EditorUISession.current.widgets.PropertyRow("sorting-layer", "Sorting Layer", () =>
-        {
-            if (!EditorUISession.current.widgets.BeginBoundedCombo("##layer", label))
-                return;
-            try
-            {
-                foreach (SortingLayer2DDefinition layer in layers)
+            case SpriteRenderer2D sprite:
+                DrawSprite(form, sprite);
+                break;
+            case SpriteAnimator2D animator:
+                DrawAnimator(form, animator);
+                if (!frame.HasComponent<SpriteRenderer2D>())
                 {
-                    if (ImGui.Selectable(layer.name + "##" + layer.localId, layer.localId == current))
-                        edits.ChangeProperty(target, "sortingLayer", () => assign(layer.localId), "Change Sorting Layer");
+                    form.Hint("Add a Sprite Renderer to this object to display its animation.");
                 }
+                break;
+            case TilemapRenderer2D map:
+                DrawTilemap(form, map);
+                break;
+            case SortingGroup2D group:
+                form.Sorting(group.sortingLayer, value => group.sortingLayer = value);
+                form.Property("Order In Layer", group.orderInLayer, value => group.orderInLayer = value);
+                break;
+            case SpriteMask2D mask:
+                DrawMask(form, mask);
+                break;
+            case ParticleSystem2D particles:
+                form.Reference("Effect", particles.effect, value => particles.effect = value, "Edit Particle Effect");
+                form.Property("Play On Start", particles.playOnStart, value => particles.playOnStart = value);
+                form.Unsigned("Seed", particles.seed, value => particles.seed = value);
+                form.Sorting(particles.sortingLayer, value => particles.sortingLayer = value);
+                form.Property("Order In Layer", particles.orderInLayer, value => particles.orderInLayer = value);
+                break;
+            case Camera2D camera:
+                DrawCamera(form, camera);
+                break;
+            case Light2D light:
+                DrawLight(form, light);
+                break;
+            case ShadowCaster2D caster:
+                form.Heading("Occluder");
+                form.Points(caster.shape, value => caster.shape = value);
+                form.Property("Self Shadows", caster.selfShadows, value => caster.selfShadows = value);
+                form.Styles(caster.lightBlendStyles, value => caster.lightBlendStyles = value);
+                break;
+            default:
+                throw new ArgumentException("The component has no 2D inspector.", nameof(element));
+        }
+        byte[]? replacement = form.changed && !frame.readOnly ? frame.EncodeElement(element) : null;
+        return new AssetEditorPage(form.items.ToArray(), replacement, selection: form.selection);
+    }
 
-                EditorUISession.current.widgets.Hint("Manage layers in Project Settings → Rendering → 2D.");
-            }
-            finally
+    private static void DrawSprite(
+        Rendering2DForm form,
+        SpriteRenderer2D sprite
+    ) {
+        form.Property("Sprite", sprite.sprite, value => sprite.sprite = value);
+        form.Property("Primitive", sprite.primitive, value => sprite.primitive = value);
+        form.Property("Draw Mode", sprite.drawMode, value => sprite.drawMode = value);
+        form.Property("Size", sprite.size, value => sprite.size = value);
+        form.Property("Pivot", sprite.pivot, value => sprite.pivot = value);
+        form.Property("Pixels Per Unit", sprite.pixelsPerUnit, value => sprite.pixelsPerUnit = value, 0);
+        form.Property("Flip X", sprite.flipX, value => sprite.flipX = value);
+        form.Property("Flip Y", sprite.flipY, value => sprite.flipY = value);
+        form.Property("Sampling", sprite.sampling, value => sprite.sampling = value);
+        form.Reference("Material", sprite.material, value => sprite.material = value);
+        form.Property("Color", sprite.color, value => sprite.color = value);
+        form.Property("Blend Mode", sprite.blendMode, value => sprite.blendMode = value);
+        if (sprite.material is null || sprite.material.isMissing)
+        {
+            form.Hint("Assign a Sprite Material to render this object.");
+        }
+        form.Sorting(sprite.sortingLayer, value => sprite.sortingLayer = value);
+        form.Property("Order In Layer", sprite.orderInLayer, value => sprite.orderInLayer = value);
+        form.Property("Mask Interaction", sprite.maskInteraction, value => sprite.maskInteraction = value);
+        form.Property("Receive Lighting", sprite.receiveLighting, value => sprite.receiveLighting = value);
+        if (sprite.receiveLighting)
+        {
+            form.Reference("Normal Map", sprite.normalMap, value => sprite.normalMap = value);
+            form.Reference("Emission Map", sprite.emissionMap, value => sprite.emissionMap = value);
+            form.Property("Emission Color", sprite.emissionColor, value => sprite.emissionColor = value);
+            form.Styles(sprite.lightBlendStyles, value => sprite.lightBlendStyles = value);
+        }
+        if (form.Advanced())
+        {
+            form.Hint("Culling padding and pointer occlusion do not change the artwork.");
+            form.Property("Bounds Padding", sprite.boundsPadding, value => sprite.boundsPadding = value, 0);
+            form.Property("Pointer Pass Through", sprite.pointerPassThrough, value => sprite.pointerPassThrough = value);
+        }
+    }
+
+    private static void DrawAnimator(
+        Rendering2DForm form,
+        SpriteAnimator2D animator
+    ) {
+        form.Reference("Animation", animator.animation, value => animator.animation = value, "Edit Animation");
+        if (animator.animation is { isMissing: false } animation)
+        {
+            SpriteAnimationClip2D[] clips = animation.clips;
+            int index = Array.FindIndex(clips, clip => clip.id == animator.clipId);
+            if (clips.Length == 0)
             {
-                EditorUISession.current.widgets.EndBoundedCombo();
+                form.Hint("The animation library is empty. Open it to create a clip.");
             }
-        });
+            else if (form.Index("Clip", ref index, clips.Select(ClipName).ToArray()))
+            {
+                animator.clipId = clips[index].id;
+                form.changed = true;
+            }
+        }
+        form.Property("Play On Start", animator.playOnStart, value => animator.playOnStart = value);
+        form.Property("Speed", animator.speed, value => animator.speed = value, 0);
+    }
+
+    private static string ClipName(SpriteAnimationClip2D clip)
+        => string.IsNullOrWhiteSpace(clip.name) ? "Unnamed clip" : clip.name;
+
+    private static void DrawTilemap(
+        Rendering2DForm form,
+        TilemapRenderer2D map
+    ) {
+        form.Reference("Tilemap", map.tilemap, value => map.tilemap = value, "Edit Tilemap");
+        form.Reference("Material", map.material, value => map.material = value);
+        form.Property("Color", map.color, value => map.color = value);
+        form.Property("Blend Mode", map.blendMode, value => map.blendMode = value);
+        form.Property("Sampling", map.sampling, value => map.sampling = value);
+        form.Sorting(map.sortingLayer, value => map.sortingLayer = value);
+        form.Property("Order In Layer", map.orderInLayer, value => map.orderInLayer = value);
+        form.Property("Receive Lighting", map.receiveLighting, value => map.receiveLighting = value);
+        if (map.receiveLighting)
+        {
+            form.Reference("Normal Map", map.normalMap, value => map.normalMap = value);
+            form.Reference("Emission Map", map.emissionMap, value => map.emissionMap = value);
+            form.Property("Emission Color", map.emissionColor, value => map.emissionColor = value);
+            form.Styles(map.lightBlendStyles, value => map.lightBlendStyles = value);
+        }
+    }
+
+    private static void DrawMask(
+        Rendering2DForm form,
+        SpriteMask2D mask
+    ) {
+        form.Property("Sprite", mask.sprite, value => mask.sprite = value);
+        form.Property("Primitive", mask.primitive, value => mask.primitive = value);
+        form.Reference("Material", mask.material, value => mask.material = value);
+        form.Property("Size", mask.size, value => mask.size = value);
+        form.Property("Pivot", mask.pivot, value => mask.pivot = value);
+        form.Property("Pixels Per Unit", mask.pixelsPerUnit, value => mask.pixelsPerUnit = value, 0);
+        form.Property("Flip X", mask.flipX, value => mask.flipX = value);
+        form.Property("Flip Y", mask.flipY, value => mask.flipY = value);
+        form.Property("Sampling", mask.sampling, value => mask.sampling = value);
+        form.Property("Alpha Cutoff", mask.alphaCutoff, value => mask.alphaCutoff = value, 0, 1);
+        form.Sorting(mask.sortingLayer, value => mask.sortingLayer = value);
+        form.Property("Front Order", mask.frontOrder, value => mask.frontOrder = value);
+        form.Property("Back Order", mask.backOrder, value => mask.backOrder = value);
+        if (form.Advanced())
+        {
+            form.Hint("Padding expands culling bounds without changing mask coverage.");
+            form.Property("Bounds Padding", mask.boundsPadding, value => mask.boundsPadding = value, 0);
+        }
+    }
+
+    private static void DrawCamera(
+        Rendering2DForm form,
+        Camera2D camera
+    ) {
+        form.Heading("Camera Stack");
+        form.Property("Composition", camera.composition, value => camera.composition = value);
+        string stack = camera.stackId;
+        if (form.Text("Stack ID", ref stack))
+        {
+            camera.stackId = stack;
+            form.changed = true;
+        }
+        if (camera.composition == CameraComposition2D.Base)
+        {
+            form.Heading("Output");
+            form.Property("Primary", camera.primary, value => camera.primary = value);
+            form.Property("Render To Backbuffer", camera.renderToBackbuffer, value => camera.renderToBackbuffer = value);
+            form.Property("Clear Target", camera.clearTarget, value => camera.clearTarget = value);
+            if (camera.clearTarget)
+            {
+                form.Property("Clear Color", camera.clearColor, value => camera.clearColor = value);
+            }
+        }
+        form.Heading("Lens & Visibility");
+        form.Property("Orthographic Size", camera.orthographicSize, value => camera.orthographicSize = value, 0.0001);
+        Rect viewport = camera.viewport;
+        float x = viewport.x;
+        float y = viewport.y;
+        float width = viewport.width;
+        float height = viewport.height;
+        bool resized = form.Float("Viewport X", ref x) | form.Float("Viewport Y", ref y);
+        resized |= form.Float("Viewport Width", ref width) | form.Float("Viewport Height", ref height);
+        if (resized)
+        {
+            camera.viewport = new Rect(x, y, width, height);
+            form.changed = true;
+        }
+        form.Unsigned("Culling Mask", camera.cullingMask.value, value => camera.cullingMask = new GameLayerMask(value));
+        form.Property("Priority", camera.priority, value => camera.priority = value);
+        form.Property("Pixel Perfect", camera.pixelPerfect, value => camera.pixelPerfect = value);
+        if (camera.pixelPerfect)
+        {
+            form.Property("Integer Scale", camera.integerScale, value => camera.integerScale = value);
+            form.Property("Reference Resolution", camera.referenceResolution, value => camera.referenceResolution = value);
+        }
+        form.Reference("Post Process", camera.postProcess, value => camera.postProcess = value, "Edit Post Process");
+    }
+
+    private static void DrawLight(
+        Rendering2DForm form,
+        Light2D light
+    ) {
+        form.Heading("Light");
+        form.Property("Kind", light.kind, value => light.kind = value);
+        form.Property("Color", light.color, value => light.color = value);
+        form.Property("Intensity", light.intensity, value => light.intensity = value, 0);
+        form.Property("Blend Style", light.blendStyle, value => light.blendStyle = value);
+        if (light.kind == LightKind2D.Global)
+        {
+            form.Hint("Global lights affect the entire culling mask and have no range, cookie or shadow controls.");
+        }
+        else
+        {
+            form.Heading("Influence");
+            form.Property("Range", light.range, value => light.range = value, 0.0001);
+            form.Property("Falloff", light.falloff, value => light.falloff = value, 0.01);
+            form.Reference("Cookie", light.cookie, value => light.cookie = value);
+            if (light.kind == LightKind2D.Spot)
+            {
+                form.Property("Spot Angle", light.spotAngle, value => light.spotAngle = value, 0.1, 179.9);
+            }
+            if (light.kind == LightKind2D.Freeform)
+            {
+                form.Points(light.shape, value => light.shape = value);
+            }
+            form.Heading("Shadows");
+            form.Property("Cast Shadows", light.castShadows, value => light.castShadows = value);
+            if (light.castShadows)
+            {
+                form.Property("Shadow Softness", light.shadowSoftness, value => light.shadowSoftness = value, 0, 1);
+            }
+        }
+        form.Heading("Filtering");
+        form.Property("Normal Intensity", light.normalIntensity, value => light.normalIntensity = value, 0);
+        form.Unsigned("Culling Mask", light.cullingMask.value, value => light.cullingMask = new GameLayerMask(value));
     }
 }
