@@ -52,6 +52,15 @@ public sealed partial class Rendering2DAssetDocumentProvider
                     current.rules[m_rule].sprite = value;
                     Update(current);
                 });
+                TileVisualRule2D rule = tile.rules[m_rule];
+                if (rule.output != TileRuleOutput.Fixed && rule.variants is { } variants)
+                {
+                    for (int i = 0; i < variants.Length; i++)
+                    {
+                        int index = i;
+                        form.Property($"Variant {i + 1}", variants[i], value => variants[index] = value);
+                    }
+                }
             }
 
             if (tile.animation is { Length: > 0 })
@@ -173,7 +182,7 @@ public sealed partial class Rendering2DAssetDocumentProvider
             }
 
             form.Heading("Neighbor Rules");
-            form.Hint("Click neighbor cells to cycle Any / Same / Different / Empty / Occupied. Higher priority wins.");
+            form.Hint("Click neighbor cells to cycle Any / Same / Different / Empty / Occupied / Other. Higher priority wins.");
             tile.rules ??= [];
             if (form.Button("Add Rule"))
             {
@@ -203,6 +212,43 @@ public sealed partial class Rendering2DAssetDocumentProvider
             {
                 m_rule = Math.Clamp(m_rule, 0, tile.rules.Length - 1);
                 TileVisualRule2D rule = tile.rules[m_rule];
+                int orientation = (int)rule.transform;
+                int output = (int)rule.output;
+                if (form.Index("Rule Transform", ref orientation, Enum.GetNames<TileRuleTransform>())
+                    | form.Index("Rule Output", ref output, Enum.GetNames<TileRuleOutput>())
+                ) {
+                    rule.transform = (TileRuleTransform)orientation;
+                    rule.output = (TileRuleOutput)output;
+                    if (rule.output == TileRuleOutput.Animation && rule.framesPerSecond <= 0)
+                    {
+                        rule.framesPerSecond = 8f;
+                    }
+                    changed = true;
+                }
+                if (rule.output == TileRuleOutput.Animation)
+                {
+                    float rate = rule.framesPerSecond;
+                    if (form.Float("Images per second", ref rate, 0.01f, 240f))
+                    {
+                        rule.framesPerSecond = rate;
+                        changed = true;
+                    }
+                }
+                if (rule.output != TileRuleOutput.Fixed)
+                {
+                    rule.variants ??= [];
+                    if (form.Button("Add Variant"))
+                    {
+                        rule.variants = [.. rule.variants, rule.sprite];
+                        changed = true;
+                    }
+                    if (rule.variants.Length > 0 && form.Button("Remove Last Variant"))
+                    {
+                        rule.variants = rule.variants[..^1];
+                        changed = true;
+                    }
+                }
+
                 int priority = rule.priority;
                 if (form.Integer("Priority", ref priority))
                 {
@@ -234,7 +280,7 @@ public sealed partial class Rendering2DAssetDocumentProvider
                             {
                                 x = x,
                                 y = y,
-                                rule = (TileNeighborRule2D)(((int)match + 1) % 5)
+                                rule = (TileNeighborRule2D)(((int)match + 1) % 6)
                             };
                             if (found < 0)
                             {
@@ -286,7 +332,11 @@ public sealed partial class Rendering2DAssetDocumentProvider
                     tile => tile with
                     {
                         animation = tile.animation?.ToArray() ?? [],
-                        rules = tile.rules?.Select(rule => rule with { conditions = rule.conditions?.ToArray() ?? [] }).ToArray() ?? []
+                        rules = tile.rules?.Select(rule => rule with
+                        {
+                            conditions = rule.conditions?.ToArray() ?? [],
+                            variants = rule.variants?.ToArray() ?? []
+                        }).ToArray() ?? []
                     }
                 )
                 .ToArray();

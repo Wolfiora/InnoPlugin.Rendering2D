@@ -1,128 +1,13 @@
 using System;
+using InnoEditor.Annotations;
 using InnoEngine.Assets;
 using InnoEngine.Mathematics;
 using InnoEngine.Reflection;
 using InnoEngine.Rendering;
 using InnoEngine.Scene;
 using InnoEngine.Serialization;
-using InnoEditor.Annotations;
 
 namespace Inno.Plugin.Rendering2D;
-
-/// <summary>
-/// Selects fixed-function blending for a 2D drawable.
-/// </summary>
-public enum SpriteBlendMode2D
-{
-    /// <summary>
-    /// Uses conventional straight-alpha blending.
-    /// </summary>
-    Alpha,
-    /// <summary>
-    /// Uses premultiplied-alpha blending.
-    /// </summary>
-    Premultiplied,
-    /// <summary>
-    /// Adds source contribution to the destination.
-    /// </summary>
-    Additive,
-    /// <summary>
-    /// Multiplies the destination by source color.
-    /// </summary>
-    Multiply,
-    /// <summary>
-    /// Replaces destination pixels without blending.
-    /// </summary>
-    Opaque
-}
-
-/// <summary>
-/// Selects how sprite geometry fills its requested local size.
-/// </summary>
-public enum SpriteDrawMode2D
-{
-    /// <summary>
-    /// Draws one quad, including atlas trim information.
-    /// </summary>
-    Simple,
-    /// <summary>
-    /// Draws a nine-sliced sprite using pixel borders.
-    /// </summary>
-    Sliced,
-    /// <summary>
-    /// Repeats the sprite region and clips partial edge tiles.
-    /// </summary>
-    Tiled
-}
-
-/// <summary>
-/// Selects filtering and addressing for sprite texture samples.
-/// </summary>
-public enum SpriteSamplingMode2D
-{
-    /// <summary>
-    /// Uses nearest-neighbor filtering and clamps to region edges.
-    /// </summary>
-    PointClamp,
-    /// <summary>
-    /// Uses linear filtering and clamps to region edges.
-    /// </summary>
-    LinearClamp,
-    /// <summary>
-    /// Uses nearest-neighbor filtering with repeated addressing.
-    /// </summary>
-    PointRepeat,
-    /// <summary>
-    /// Uses linear filtering with repeated addressing.
-    /// </summary>
-    LinearRepeat
-}
-
-/// <summary>
-/// Selects a procedural shape used when a sprite has no texture or atlas region.
-/// </summary>
-public enum SpritePrimitive2D
-{
-    /// <summary>
-    /// Requires a texture or atlas region and emits no procedural fallback.
-    /// </summary>
-    None,
-    /// <summary>
-    /// Draws a filled unit square.
-    /// </summary>
-    Square,
-    /// <summary>
-    /// Draws an antialiased filled circle inside the sprite bounds.
-    /// </summary>
-    Circle,
-    /// <summary>
-    /// Draws an antialiased upward-facing triangle inside the sprite bounds.
-    /// </summary>
-    Triangle,
-    /// <summary>
-    /// Draws an antialiased vertical capsule inside the sprite bounds.
-    /// </summary>
-    Capsule
-}
-
-/// <summary>
-/// Selects how a drawable interacts with active 2D sprite masks.
-/// </summary>
-public enum SpriteMaskInteraction2D
-{
-    /// <summary>
-    /// Ignores sprite masks.
-    /// </summary>
-    None,
-    /// <summary>
-    /// Draws only inside accepted sprite masks.
-    /// </summary>
-    VisibleInside,
-    /// <summary>
-    /// Draws only outside accepted sprite masks.
-    /// </summary>
-    VisibleOutside
-}
 
 /// <summary>
 /// Renders one texture or atlas region through an open 2D material contract.
@@ -132,7 +17,7 @@ public sealed class SpriteRenderer2D : GameBehavior
 {
     private SpriteReference2D m_crossFadeSprite;
     private float m_crossFadeWeight;
-    private byte m_lightBlendStyles = 0x0f;
+    private byte m_lightBlendStyles = 0x0F;
 
     /// <summary>
     /// Allows pointer input to reach content drawn behind this sprite when enabled.
@@ -158,7 +43,8 @@ public sealed class SpriteRenderer2D : GameBehavior
     [HelpBox(
         "Assign a Sprite to enable atlas geometry, borders, pixel density, and sampling controls.",
         nameof(sprite),
-        InspectorCondition.NotAssigned)]
+        InspectorCondition.NotAssigned
+    )]
     public SpritePrimitive2D primitive { get; set; } = SpritePrimitive2D.Square;
 
     /// <summary>
@@ -180,7 +66,9 @@ public sealed class SpriteRenderer2D : GameBehavior
     /// Gets or sets the nonnegative world-space XY padding used to conservatively cull shader-deformed geometry.
     /// </summary>
     [SerializableProperty]
-    [Tooltip("Maximum world-space displacement of your Shader's Vertex Offset. Expand this when the Shader moves vertices beyond the original geometry; it does not change rendered size.")]
+    [Tooltip(
+        "Maximum world-space displacement of your Shader's Vertex Offset. Expand this when the Shader moves vertices beyond the original geometry; it does not change rendered size."
+    )]
     public float boundsPadding
     {
         get;
@@ -295,7 +183,7 @@ public sealed class SpriteRenderer2D : GameBehavior
     public byte lightBlendStyles
     {
         get => m_lightBlendStyles;
-        set => m_lightBlendStyles = (byte)(value & 0x0f);
+        set => m_lightBlendStyles = (byte)(value & 0x0F);
     }
 
     /// <summary>
@@ -308,14 +196,27 @@ public sealed class SpriteRenderer2D : GameBehavior
     /// </summary>
     public float crossFadeWeight => m_crossFadeWeight;
 
-    internal void SetCrossFade(
-        SpriteReference2D source,
-        float weight
-    ) {
-        m_crossFadeSprite = source;
-        m_crossFadeWeight = Math.Clamp(weight, 0f, 1f);
-        if (m_crossFadeWeight <= 0f)
-            m_crossFadeSprite = default;
+    /// <summary>
+    /// Gets the untrimmed sprite bounds in local units before visual culling padding.
+    /// Explicit dimensions override the natural texture or atlas dimensions.
+    /// </summary>
+    public Rect localBounds
+    {
+        get
+        {
+            Vector2 origin = pivot;
+            Vector2 pixels = Vector2.ZERO;
+            if (sprite.atlas is { isMissing: false } atlas && atlas.TryGetRegion(sprite.regionId, out SpriteRegion2D region))
+            {
+                origin = region.pivot;
+                pixels = region.sourceSizePixels;
+            }
+            else if (sprite.texture is { isMissing: false } image)
+            {
+                pixels = new Vector2(image.width, image.height);
+            }
+            return GetBounds(pixels, origin, Rendering2DRenderer.projectSettings.defaultPixelsPerUnit);
+        }
     }
 
     /// <summary>
@@ -323,4 +224,143 @@ public sealed class SpriteRenderer2D : GameBehavior
     /// </summary>
     protected override void Reset()
         => material = Assets.Load<MaterialAsset>(AssetPath.Project(Rendering2DIds.defaultSpriteMaterialPath).WithCallerSource());
+
+    internal Rect GetBounds(
+        Vector2 pixels,
+        Vector2 origin,
+        float projectScale
+    ) {
+        float scale = pixelsPerUnit > 0f ? pixelsPerUnit : MathF.Max(0.001f, projectScale);
+        Vector2 natural = pixels == Vector2.ZERO ? Vector2.ONE : pixels / scale;
+        float width = size.x > 0f ? size.x : natural.x;
+        float height = size.y > 0f ? size.y : natural.y;
+        return new Rect(-origin.x * width, -origin.y * height, width, height);
+    }
+
+    internal void SetCrossFade(
+        SpriteReference2D source,
+        float weight
+    ) {
+        m_crossFadeSprite = source;
+        m_crossFadeWeight = Math.Clamp(weight, 0f, 1f);
+        if (m_crossFadeWeight <= 0f)
+        {
+            m_crossFadeSprite = default;
+        }
+    }
+}
+
+/// <summary>
+/// Selects fixed-function blending for a 2D drawable.
+/// </summary>
+public enum SpriteBlendMode2D
+{
+    /// <summary>
+    /// Uses conventional straight-alpha blending.
+    /// </summary>
+    Alpha,
+    /// <summary>
+    /// Uses premultiplied-alpha blending.
+    /// </summary>
+    Premultiplied,
+    /// <summary>
+    /// Adds source contribution to the destination.
+    /// </summary>
+    Additive,
+    /// <summary>
+    /// Multiplies the destination by source color.
+    /// </summary>
+    Multiply,
+    /// <summary>
+    /// Replaces destination pixels without blending.
+    /// </summary>
+    Opaque
+}
+
+/// <summary>
+/// Selects how sprite geometry fills its requested local size.
+/// </summary>
+public enum SpriteDrawMode2D
+{
+    /// <summary>
+    /// Draws one quad, including atlas trim information.
+    /// </summary>
+    Simple,
+    /// <summary>
+    /// Draws a nine-sliced sprite using pixel borders.
+    /// </summary>
+    Sliced,
+    /// <summary>
+    /// Repeats the sprite region and clips partial edge tiles.
+    /// </summary>
+    Tiled
+}
+
+/// <summary>
+/// Selects filtering and addressing for sprite texture samples.
+/// </summary>
+public enum SpriteSamplingMode2D
+{
+    /// <summary>
+    /// Uses nearest-neighbor filtering and clamps to region edges.
+    /// </summary>
+    PointClamp,
+    /// <summary>
+    /// Uses linear filtering and clamps to region edges.
+    /// </summary>
+    LinearClamp,
+    /// <summary>
+    /// Uses nearest-neighbor filtering with repeated addressing.
+    /// </summary>
+    PointRepeat,
+    /// <summary>
+    /// Uses linear filtering with repeated addressing.
+    /// </summary>
+    LinearRepeat
+}
+
+/// <summary>
+/// Selects a procedural shape used when a sprite has no texture or atlas region.
+/// </summary>
+public enum SpritePrimitive2D
+{
+    /// <summary>
+    /// Requires a texture or atlas region and emits no procedural fallback.
+    /// </summary>
+    None,
+    /// <summary>
+    /// Draws a filled unit square.
+    /// </summary>
+    Square,
+    /// <summary>
+    /// Draws an antialiased filled circle inside the sprite bounds.
+    /// </summary>
+    Circle,
+    /// <summary>
+    /// Draws an antialiased upward-facing triangle inside the sprite bounds.
+    /// </summary>
+    Triangle,
+    /// <summary>
+    /// Draws an antialiased vertical capsule inside the sprite bounds.
+    /// </summary>
+    Capsule
+}
+
+/// <summary>
+/// Selects how a drawable interacts with active 2D sprite masks.
+/// </summary>
+public enum SpriteMaskInteraction2D
+{
+    /// <summary>
+    /// Ignores sprite masks.
+    /// </summary>
+    None,
+    /// <summary>
+    /// Draws only inside accepted sprite masks.
+    /// </summary>
+    VisibleInside,
+    /// <summary>
+    /// Draws only outside accepted sprite masks.
+    /// </summary>
+    VisibleOutside
 }
