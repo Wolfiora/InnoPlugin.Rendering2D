@@ -197,9 +197,11 @@ For the full feature contract, authoring APIs, camera composition rules, custom 
 
 ## Authoring tests
 
-The current authoring UI uses the timeline input API from InnoEngine commit
-`0ba6632eb60aff74dd69a2a3c3db92125e677f7b`. The GPU workflow pins this tested revision by default;
-manual runs may supply an explicit matching Engine revision.
+The GPU workflow targets InnoEngine commit `d5b24a73d0dbaaec5870fe682fbe67c89f02dc45`.
+The animator lifecycle test opens its scene through `World.LoadNewScene` inside an active
+`SceneWorld` scope and binds its asset lookup through an `AssetExecutionContext` instance.
+Full authoring validation remains blocked by the isolated Editor API gaps described above.
+Manual runs may supply an explicit engine revision.
 
 `Tools/Test-Authoring.ps1` compiles the current plugin through the formal Build entry, regenerates IDE
 references, and tests the resulting runtime and Editor assemblies through public contracts. Supply the

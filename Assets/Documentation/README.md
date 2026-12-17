@@ -138,7 +138,7 @@ sprite.size = new Vector2(2f, 2f);
 sprite.sortingLayer = "default";
 ```
 
-A newly created `SpriteRenderer2D` stores an explicit reference to the Plugin-owned
+Adding or resetting a `SpriteRenderer2D` assigns an explicit reference to the plugin's
 `Materials/DefaultSprite.imaterial` asset (published as `Rendering2DIds.defaultSpriteMaterialPath`). The
 Inspector therefore shows the Material that will actually render the object. Clearing the field to `None`
 means that the renderer has no Material: the object is skipped with a diagnostic, and the Pipeline does not
@@ -251,7 +251,7 @@ project-wide pixel density, so Scene navigation is independent while Game View p
 Use middle-mouse drag or Alt + left-mouse drag to pan, the mouse wheel to zoom around the cursor, and
 `F` to frame the selected 2D object. Scene/Game contributors consume the Host's explicit ordered content scope;
 the automatic runtime request provider also consumes the host-selected `RenderContentScope`. No 2D collector
-or contributor scans `SceneManager.loadedScenes`. Both Editor contributors use composition order `1000` and
+or contributor scans `World.loadedScenes`. Both Editor contributors use composition order `1000` and
 load the existing presentation color when an earlier model already rendered overlapping pixels. A future 3D
 contributor can therefore render at a lower order while this Plugin supplies 2D overlay content in the same
 Scene or Game viewport. The grid and world axes are emitted by this Plugin before ordinary sprites, so scene

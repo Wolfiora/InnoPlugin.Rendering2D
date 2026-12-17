@@ -31,7 +31,7 @@ public sealed class DocumentLifecycleTests
             });
             using var types = new TypeCatalog(modules, new ReflectionTypeCatalogSource());
             using var logs = new LogRouter();
-            var identities = new IdentityAllocator();
+            using var identities = new IdentityAllocator();
             var context = new EditorContext(root, new EditorKeyboardPolicy(KeyModifier.Control, "Ctrl"));
             using var runtime = new EditorInteractionRuntime(context, types, logs, [types, identities]);
             runtime.Start();
@@ -87,7 +87,7 @@ public sealed class DocumentLifecycleTests
             EditorViewportComposition composition,
             out EditorPreviewHandle handle
         ) => throw Unavailable();
-        public void ReleaseRendered(string viewportId) => throw Unavailable();
+        public void ReleaseRendered(string viewportID) => throw Unavailable();
         public bool TryGetTexture(
             TextureAsset texture,
             out EditorPreviewHandle handle
@@ -98,6 +98,7 @@ public sealed class DocumentLifecycleTests
             int pixelHeight,
             out EditorPreviewHandle handle
         ) => throw Unavailable();
+        public bool IsReady(EditorPreviewHandle handle) => throw Unavailable();
         public void Draw(
             EditorPreviewHandle handle,
             Vector2 logicalSize

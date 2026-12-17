@@ -1,5 +1,5 @@
-using InnoEditor.Core;
 using System;
+using InnoEditor.Core;
 using InnoEditor.ImGui;
 
 namespace Inno.Plugin.Rendering2D;
@@ -74,13 +74,14 @@ internal static class Rendering2DEditorFields
         bool changed = false;
         EditorUISession.current.widgets.PropertyRow(label, label, () =>
         {
-            if (!EditorUISession.current.widgets.BeginBoundedCombo("##value", EditorDisplayNames.Nicify(edited.ToString())))
+            var displayNames = new EditorDisplayNames();
+            if (!EditorUISession.current.widgets.BeginBoundedCombo("##value", displayNames.Nicify(edited.ToString())))
                 return;
             try
             {
                 foreach (T item in Enum.GetValues<T>())
                 {
-                    if (!ImGui.Selectable(EditorDisplayNames.Nicify(item.ToString()), item.Equals(edited)))
+                    if (!ImGui.Selectable(displayNames.Nicify(item.ToString()), item.Equals(edited)))
                         continue;
                     edited = item;
                     changed = true;

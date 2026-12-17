@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Inno.Adapter.Modules.DotNet;
-using Inno.Adapter.Serialization.DotNet;
 using Inno.Assets;
 using Inno.Core.Identity;
 using Inno.Extensibility.Modules;
@@ -25,12 +24,16 @@ public sealed class AnimatorLifecycleTests
         modules.Register("Rendering2D.Tests", [typeof(SpriteAnimator2D).Assembly]);
         using var types = new TypeCatalog(modules, new ReflectionTypeCatalogSource());
         types.Rebuild();
-        using var world = new SceneWorld(new IdentityAllocator(), types);
+        using var identities = new IdentityAllocator();
+        Assert.Null(new SpriteRenderer2D().material);
+
+        using IDisposable assets = new AssetExecutionContext().EnterScope(new SpriteAssets());
+        using var world = new SceneWorld(identities, types);
         using IDisposable scope = world.EnterScope();
-        using IDisposable assets = AssetExecutionContext.EnterScope(new SpriteAssets());
-        GameScene scene = SceneManager.LoadNewScene("Animation");
+        GameScene scene = World.LoadNewScene("Animation");
         GameObject owner = scene.CreateObject("Sprite");
         SpriteRenderer2D renderer = owner.AddComponent<SpriteRenderer2D>();
+        Assert.NotNull(renderer.material);
         SpriteAnimator2D animator = owner.AddComponent<SpriteAnimator2D>();
         var texture = new TextureAsset(16, 16, TextureColorSpace.Srgb, "png");
         animator.animation = new SpriteAnimation2DAsset();

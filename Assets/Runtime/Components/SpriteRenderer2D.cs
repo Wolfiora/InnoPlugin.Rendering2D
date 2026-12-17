@@ -224,7 +224,7 @@ public sealed class SpriteRenderer2D : GameBehavior
     /// </summary>
     [SerializableProperty]
     [Header("Appearance", "Tint and the explicitly assigned Material are applied before blending with the camera target.")]
-    public MaterialAsset? material { get; set; } = LoadDefaultMaterial();
+    public MaterialAsset? material { get; set; }
 
     /// <summary>
     /// Gets or sets the linear vertex tint.
@@ -318,6 +318,9 @@ public sealed class SpriteRenderer2D : GameBehavior
             m_crossFadeSprite = default;
     }
 
-    private static MaterialAsset LoadDefaultMaterial()
-        => Assets.Load<MaterialAsset>(AssetPath.Project(Rendering2DIds.defaultSpriteMaterialPath).WithCallerSource());
+    /// <summary>
+    /// Assigns the default material when added or reset. Authoring can construct defaults without an asset scope.
+    /// </summary>
+    protected override void Reset()
+        => material = Assets.Load<MaterialAsset>(AssetPath.Project(Rendering2DIds.defaultSpriteMaterialPath).WithCallerSource());
 }

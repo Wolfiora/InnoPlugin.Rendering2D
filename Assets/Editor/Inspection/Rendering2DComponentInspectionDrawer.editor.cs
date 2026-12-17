@@ -1,5 +1,6 @@
-using InnoEditor.Core;
 using System;
+using InnoEditor.Annotations;
+using InnoEditor.Core;
 using InnoEditor.ImGui;
 using InnoEditor.Inspection;
 using InnoEditor.Inspection.ImGui;
@@ -25,14 +26,17 @@ namespace Inno.Plugin.Rendering2D;
 [InspectionDrawer(typeof(ParticleSystem2D))]
 public sealed class Rendering2DComponentInspectionDrawer(SceneEdits edits) : InspectionDrawer<GameBehavior>
 {
-    /// <inheritdoc/>
-    public override string icon => ImGuiIcon.C_FILE;
+    private readonly EditorDisplayNames m_displayNames = new();
 
     /// <inheritdoc/>
-    protected override (string, Action<string>? ) BindName(
+    public override string icon => IconIDs.FILE;
+
+    /// <inheritdoc/>
+    protected override (string, Action<string>?) BindName(
         InspectionDrawContext context,
         GameBehavior target
-    ) => (EditorDisplayNames.Nicify(target.GetType().Name), null);
+    ) => (m_displayNames.Nicify(target.GetType().Name), null);
+
     /// <inheritdoc/>
     protected override void Draw(
         InspectionDrawContext context,

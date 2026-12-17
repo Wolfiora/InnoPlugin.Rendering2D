@@ -1,6 +1,6 @@
 using System;
+using InnoEditor.Annotations;
 using InnoEditor.Assets;
-using InnoEditor.ImGui;
 using InnoEditor.Inspection;
 using InnoEditor.Inspection.ImGui;
 
@@ -16,7 +16,7 @@ namespace Inno.Plugin.Rendering2D;
 public sealed class Rendering2DAssetSourceInspectionDrawer(IInspectionIconProvider<AssetFileEntry> icons) : InspectionDrawer<AssetFileEntry>
 {
     /// <inheritdoc />
-    public override string icon => ImGuiIcon.C_FILE;
+    public override string icon => IconIDs.FILE;
 
     /// <inheritdoc />
     protected override bool CanInspect(AssetFileEntry target) => !target.isDirectory && Rendering2DAssetDocumentProvider.Supports(target.extension);
