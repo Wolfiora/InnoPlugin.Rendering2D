@@ -59,6 +59,10 @@ public sealed partial class Rendering2DAssetDocumentProvider
             {
                 m_tileID = tileSet.tiles[0].id;
             }
+            if (form.input.control is SceneTools2D.PAINT or SceneTools2D.ERASE && form.input.path.Length > 0)
+            {
+                PaintScene(form.input);
+            }
             DrawPalette(tileSet);
             form.Tint("Brush Tint", ref m_tint);
             DrawCanvas(tileSet);
@@ -75,11 +79,19 @@ public sealed partial class Rendering2DAssetDocumentProvider
             float x = m_asset.cellSize.x;
             float y = m_asset.cellSize.y;
             int chunk = m_asset.chunkSize;
-            bool geometry = form.Float("Cell Width", ref x, 0.0001f, 100000f);
+            int layout = (int)m_asset.layout;
+            float gapX = m_asset.cellGap.x;
+            float gapY = m_asset.cellGap.y;
+            bool geometry = form.Index("Grid Layout", ref layout, Enum.GetNames<GridLayout>());
+            geometry |= form.Float("Cell Width", ref x, 0.0001f, 100000f);
             geometry |= form.Float("Cell Height", ref y, 0.0001f, 100000f);
+            geometry |= form.Float("Horizontal Gap", ref gapX, -x + 0.0001f, 100000f);
+            geometry |= form.Float("Vertical Gap", ref gapY, -y + 0.0001f, 100000f);
             geometry |= form.Integer("Chunk Size", ref chunk, 1, 256);
             if (geometry)
             {
+                m_asset.layout = (GridLayout)layout;
+                m_asset.cellGap = new CellSize(MathF.Max(-x + 0.0001f, gapX), MathF.Max(-y + 0.0001f, gapY));
                 m_asset.cellSize = new CellSize(x, y);
                 m_asset.chunkSize = chunk;
                 changed = true;
@@ -210,7 +222,26 @@ public sealed partial class Rendering2DAssetDocumentProvider
             int rows = Math.Clamp((int)(220f / (edge + 2f)), 3, 24);
             var bounds = new TilemapSelection2D(m_originX, m_originY, m_originX + columns - 1, m_originY + rows - 1);
             float pitch = edge + 2;
-            form.Canvas(rows * pitch);
+            GridLayout layout = m_asset.layout;
+            var grid = new Grid2D(Vector3.ONE, Vector3.ZERO, layout);
+            float spanX = layout switch
+            {
+                GridLayout.Hexagon => columns + (rows - 1) * 0.5f,
+                GridLayout.Rectangle => columns,
+                _ => (columns + rows) * 0.5f
+            };
+            float spanY = layout switch
+            {
+                GridLayout.Hexagon => (rows - 1) * 0.75f + 1,
+                GridLayout.Rectangle => rows,
+                _ => (columns + rows) * 0.5f
+            };
+            bool diamond = layout is GridLayout.Isometric or GridLayout.IsometricZAsY;
+            pitch = Math.Min(pitch, form.width / spanX);
+            float offsetX = (form.width - spanX * pitch) / 2 + (diamond ? (rows - 1) * pitch * 0.5f : 0);
+            edge = pitch * (layout == GridLayout.Rectangle ? 0.94f : 0.7f);
+            float inset = (pitch - edge) / 2;
+            form.Canvas(spanY * pitch);
             for (int row = rows - 1; row >= 0; row--)
             {
                 for (int column = 0; column < columns; column++)
@@ -218,12 +249,13 @@ public sealed partial class Rendering2DAssetDocumentProvider
                     int x = m_originX + column;
                     int y = m_originY + row;
                     string id = $"cell/{x}/{y}";
-                    float left = column * pitch;
-                    float top = (rows - 1 - row) * pitch;
+                    Vector3 location = grid.CellToLocal(new GridCell(column, row));
+                    float left = offsetX + location.x * pitch + inset;
+                    float top = (spanY - 1 - location.y) * pitch + inset;
                     float[] area = [left, top, edge, edge];
                     if (form.input.control == id)
                     {
-                        Stroke(new TilemapPosition2D(x, y), pitch, bounds);
+                        Stroke(new TilemapPosition2D(x, y), pitch, bounds, grid);
                     }
 
                     form.items.Add(new AssetEditorItem(string.Empty, "fill", string.Empty, "#393D42", area));
@@ -232,7 +264,8 @@ public sealed partial class Rendering2DAssetDocumentProvider
                         if (tileSet.TryGetTile(cell.tileId, out TileDefinition2D tile))
                         {
                             form.items.Add(new AssetEditorItem(string.Empty, "caption", TileSetDraft.TileName(tile)[..1], "#888888", area));
-                            form.Preview(tile.sprite, left + 2, top + 2, edge - 4);
+                            SpriteReference2D sprite = TileRuleResolver.Resolve(m_asset, m_layerID, ref cell, tile, 0);
+                            form.Preview(sprite, left + 1, top + 1, edge - 2);
                         }
                         else
                         {
@@ -258,10 +291,53 @@ public sealed partial class Rendering2DAssetDocumentProvider
             }
         }
 
+        private void PaintScene(AssetEditorInput input)
+        {
+            if (!m_asset.TryGetLayer(m_layerID, out TilemapLayer2D layer) || !layer.visible)
+            {
+                return;
+            }
+            Grid2D grid = m_asset.grid;
+            List<TilemapPosition2D> stroke = [];
+            TilemapPosition2D? last = null;
+            foreach (AssetEditorPoint point in input.path)
+            {
+                GridCell cell = grid.LocalToCell(new Vector3(point.x, point.y, 0f), m_layerID);
+                var position = new TilemapPosition2D(cell.x, cell.y);
+                if (last == position)
+                {
+                    continue;
+                }
+                if (last is { } previous)
+                {
+                    if (Math.Abs((long)previous.x - position.x) + Math.Abs((long)previous.y - position.y) > 65_536 - stroke.Count)
+                    {
+                        throw new InvalidOperationException("The brush stroke exceeds the cell budget. Zoom in and try again.");
+                    }
+                    stroke.AddRange(TilemapEditing2D.Trace(previous, position).Skip(1));
+                }
+                else
+                {
+                    stroke.Add(position);
+                }
+                last = position;
+            }
+            if (input.control == SceneTools2D.ERASE)
+            {
+                _ = TilemapEditing2D.Erase(m_asset, m_layerID, stroke);
+            }
+            else
+            {
+                _ = TilemapEditing2D.PaintStroke(m_asset, m_layerID, stroke, PaintValue());
+            }
+            form.changed = true;
+        }
+
         private void Stroke(
             TilemapPosition2D start,
             float pitch,
-            TilemapSelection2D bounds
+            TilemapSelection2D bounds,
+            Grid2D grid
         ) {
             if (form.input.value == "press")
             {
@@ -275,9 +351,11 @@ public sealed partial class Rendering2DAssetDocumentProvider
             }
 
             form.gesture = m_stroke;
+            float offset = grid.layout == GridLayout.Rectangle ? 0.5f : 0;
+            GridCell delta = grid.LocalToCell(new Vector3(form.input.x / pitch + offset, -form.input.y / pitch + offset, 0));
             m_end = new TilemapPosition2D(
-                Math.Clamp(start.x + (int)MathF.Round(form.input.x / pitch), bounds.minimumX, bounds.maximumX),
-                Math.Clamp(start.y - (int)MathF.Round(form.input.y / pitch), bounds.minimumY, bounds.maximumY)
+                Math.Clamp(start.x + delta.x, bounds.minimumX, bounds.maximumX),
+                Math.Clamp(start.y + delta.y, bounds.minimumY, bounds.maximumY)
             );
             if (m_lastCell != m_end)
             {

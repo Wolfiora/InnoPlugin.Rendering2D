@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using InnoEditor.Interactions;
 using InnoEditor.Rendering;
 using InnoEngine.Mathematics;
@@ -16,17 +17,14 @@ namespace Inno.Plugin.Rendering2D;
     "Inno.Plugin.Rendering2D." + nameof(Rendering2DSceneViewportContributor),
     "inno.editor.viewport.scene",
     order: 1000,
-    controllerPriority: 100
+    controllerPriority: 100,
+    sceneLabel = "2D"
 )]
 public sealed class Rendering2DSceneViewportContributor : EditorViewportContributor, IDisposable
 {
     private readonly Rendering2DSceneScopeCache m_scopeCache = new();
 
-    private readonly Rendering2DViewportOptions m_viewportOptions = new()
-    {
-        drawGrid = true,
-        drawAxes = true
-    };
+    private readonly Rendering2DViewportOptions m_viewportOptions = new();
 
     private Rendering2DViewportFrame? m_latestFrame;
     private bool m_disposed;
@@ -43,7 +41,7 @@ public sealed class Rendering2DSceneViewportContributor : EditorViewportContribu
     public override bool CanContribute(EditorViewportContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return CreateScope(context).scenes.Count != 0;
+        return CreateScope(context).scenes.Any(scene => scene.identity.persistentID == context.content.activeContent);
     }
 
     /// <summary>
@@ -113,7 +111,8 @@ public sealed class Rendering2DSceneViewportContributor : EditorViewportContribu
             )
         )
         {
-            pickRegions = CapturePickRegions(m_latestFrame)
+            pickRegions = CapturePickRegions(m_latestFrame),
+            tools = SceneTools2D.Collect(context, m_latestFrame)
         };
     }
 

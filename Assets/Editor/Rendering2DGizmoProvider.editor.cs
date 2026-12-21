@@ -1,4 +1,5 @@
 using System;
+using InnoEditor.Annotations;
 using InnoEditor.Rendering;
 using InnoEngine.Mathematics;
 using InnoEngine.Scene;
@@ -11,7 +12,7 @@ namespace Inno.Plugin.Rendering2D;
 [EditorGizmoProviderExtension("inno.rendering2d.scene-gizmos")]
 public sealed class Rendering2DGizmoProvider : EditorGizmoProvider
 {
-    /// <inheritdoc />
+    /// <inheritdoc/>
     public override void Collect(
         EditorGizmoContext context,
         IEditorGizmoSink sink
@@ -21,23 +22,35 @@ public sealed class Rendering2DGizmoProvider : EditorGizmoProvider
         foreach (GameScene scene in context.content.GetValues<GameScene>())
         {
             if (scene.isDestroyed)
+            {
                 continue;
+            }
             foreach (GameObject owner in scene.GetObjects())
             {
                 if (!owner.activeInHierarchy)
+                {
                     continue;
+                }
                 bool selected = owner.identity.runtimeIdentity == context.selected;
                 if (owner.TryGetComponent(out Camera2D? camera) && camera is { isActiveAndEnabled: true })
                 {
-                    sink.Icon(owner.identity, owner.transform.worldPosition, "camera");
+                    sink.Icon(owner.identity, owner.transform.worldPosition, IconIDs.CAMERA);
                     if (selected)
+                    {
                         DrawCamera(camera, context, sink);
+                    }
+                }
+                if (selected && owner.TryGetComponent(out ShadowCaster2D? caster) && caster is { isActiveAndEnabled: true })
+                {
+                    DrawShape(owner.transform, caster.shape, 1f, sink);
                 }
                 if (owner.TryGetComponent(out Light2D? light) && light is { isActiveAndEnabled: true })
                 {
-                    sink.Icon(owner.identity, owner.transform.worldPosition, "light");
+                    sink.Icon(owner.identity, owner.transform.worldPosition, IconIDs.LIGHT);
                     if (selected)
+                    {
                         DrawLight(light, sink);
+                    }
                 }
             }
         }
@@ -59,7 +72,26 @@ public sealed class Rendering2DGizmoProvider : EditorGizmoProvider
             camera.gameObject.transform.TransformPoint(new Vector3(-halfWidth, halfHeight, 0f))
         ];
         for (int index = 0; index < corners.Length; index++)
+        {
             sink.Line(corners[index], corners[(index + 1) % corners.Length]);
+        }
+    }
+
+    private static void DrawShape(
+        Transform transform,
+        Vector2[] shape,
+        float scale,
+        IEditorGizmoSink sink
+    ) {
+        for (int index = 0; index < shape.Length; index++)
+        {
+            Vector2 start = shape[index] * scale;
+            Vector2 end = shape[(index + 1) % shape.Length] * scale;
+            sink.Line(
+                transform.TransformPoint(new Vector3(start.x, start.y, 0f)),
+                transform.TransformPoint(new Vector3(end.x, end.y, 0f))
+            );
+        }
     }
 
     private static void DrawLight(
@@ -67,17 +99,13 @@ public sealed class Rendering2DGizmoProvider : EditorGizmoProvider
         IEditorGizmoSink sink
     ) {
         if (light.kind == LightKind2D.Global)
+        {
             return;
+        }
         Transform transform = light.gameObject.transform;
         if (light.kind == LightKind2D.Freeform && light.shape.Length > 1)
         {
-            for (int index = 0; index < light.shape.Length; index++)
-            {
-                Vector2 start = light.shape[index];
-                Vector2 end = light.shape[(index + 1) % light.shape.Length];
-                sink.Line(transform.TransformPoint(new Vector3(start.x, start.y, 0f)),
-                    transform.TransformPoint(new Vector3(end.x, end.y, 0f)));
-            }
+            DrawShape(transform, light.shape, light.range, sink);
             return;
         }
         if (light.kind == LightKind2D.Spot)
@@ -91,16 +119,18 @@ public sealed class Rendering2DGizmoProvider : EditorGizmoProvider
                 forward = Vector3.Transform(new Vector3(0f, 1f, 0f), transform.worldRotation);
                 length = MathF.Sqrt(forward.x * forward.x + forward.y * forward.y);
                 if (length <= 0.000001f)
+                {
                     return;
+                }
             }
             float directionX = forward.x / length;
             float directionY = forward.y / length;
-            const int arcSegments = 32;
+            const int ARC_SEGMENTS = 32;
             Vector3 start = SpotArcPoint(center, directionX, directionY, light.range, -halfAngle);
             Vector3 previous = start;
-            for (int index = 1; index <= arcSegments; index++)
+            for (int index = 1; index <= ARC_SEGMENTS; index++)
             {
-                float angle = -halfAngle + index * (2f * halfAngle / arcSegments);
+                float angle = -halfAngle + index * (2f * halfAngle / ARC_SEGMENTS);
                 Vector3 next = SpotArcPoint(center, directionX, directionY, light.range, angle);
                 sink.Line(previous, next);
                 previous = next;
@@ -109,14 +139,13 @@ public sealed class Rendering2DGizmoProvider : EditorGizmoProvider
             sink.Line(center, previous);
             return;
         }
-        const int segments = 48;
+        const int SEGMENTS = 48;
         Vector3 origin = transform.worldPosition;
         Vector3 circlePrevious = origin + new Vector3(light.range, 0f, 0f);
-        for (int index = 1; index <= segments; index++)
+        for (int index = 1; index <= SEGMENTS; index++)
         {
-            float angle = index * (2f * MathF.PI / segments);
-            Vector3 next = origin + new Vector3(
-                light.range * MathF.Cos(angle), light.range * MathF.Sin(angle), 0f);
+            float angle = index * (2f * MathF.PI / SEGMENTS);
+            Vector3 next = origin + new Vector3(light.range * MathF.Cos(angle), light.range * MathF.Sin(angle), 0f);
             sink.Line(circlePrevious, next);
             circlePrevious = next;
         }
@@ -128,8 +157,9 @@ public sealed class Rendering2DGizmoProvider : EditorGizmoProvider
         float directionY,
         float range,
         float angle
-    )
-        => center + new Vector3(
-            range * (directionX * MathF.Cos(angle) - directionY * MathF.Sin(angle)),
-            range * (directionX * MathF.Sin(angle) + directionY * MathF.Cos(angle)), 0f);
+    ) => center + new Vector3(
+        range * (directionX * MathF.Cos(angle) - directionY * MathF.Sin(angle)),
+        range * (directionX * MathF.Sin(angle) + directionY * MathF.Cos(angle)),
+        0f
+    );
 }

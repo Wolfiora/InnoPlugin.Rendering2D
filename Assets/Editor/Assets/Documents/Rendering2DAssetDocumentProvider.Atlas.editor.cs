@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using InnoEditor.Assets;
 using InnoEngine.Assets;
+using InnoEngine.Mathematics;
 using InnoEngine.Rendering;
 
 namespace Inno.Plugin.Rendering2D;
@@ -15,6 +16,7 @@ public sealed partial class Rendering2DAssetDocumentProvider
         private SpriteAtlasPackingSettings2D m_packing;
         private SpriteAtlasSource2D[] m_sources = [];
         private int m_sourceIndex;
+        private int m_outlineEdge;
         private int m_gridWidth = 32;
         private int m_gridHeight = 32;
         private int m_rectX;
@@ -196,8 +198,8 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 if (sliceChanged)
                 {
                     slice.name = name;
-                    slice.pixelRect = new InnoEngine.Mathematics.Rect(x, y, width, height);
-                    slice.pivot = new InnoEngine.Mathematics.Vector2(pivotX, pivotY);
+                    slice.pixelRect = new Rect(x, y, width, height);
+                    slice.pivot = new Vector2(pivotX, pivotY);
                     slice.borderPixels = new System.Numerics.Vector4(
                         MathF.Max(0f, borderLeft),
                         MathF.Max(0f, borderBottom),
@@ -213,10 +215,10 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 {
                     slice.outline =
                     [
-                        InnoEngine.Mathematics.Vector2.ZERO,
-                        new InnoEngine.Mathematics.Vector2(1f, 0f),
-                        InnoEngine.Mathematics.Vector2.ONE,
-                        new InnoEngine.Mathematics.Vector2(0f, 1f)
+                        Vector2.ZERO,
+                        new Vector2(1f, 0f),
+                        Vector2.ONE,
+                        new Vector2(0f, 1f)
                     ];
                     m_slices[sliceIndex] = slice;
                     changed = true;
@@ -227,6 +229,34 @@ public sealed partial class Rendering2DAssetDocumentProvider
                     slice.outline = [];
                     m_slices[sliceIndex] = slice;
                     changed = true;
+                }
+
+                if (slice.outline is not { Length: >= 3 } && asset.TryGetRegion(slice.id, out SpriteRegion2D packed)
+                    && packed.outline is { Length: >= 3 } && form.Button("Edit Packed Outline")
+                ) {
+                    slice.outline = packed.outline.ToArray();
+                    m_slices[sliceIndex] = slice;
+                    changed = true;
+                }
+                if (slice.outline is { Length: >= 3 } points && (uint)slice.sourceIndex < (uint)m_sources.Length)
+                {
+                    Guid image = m_sources[slice.sourceIndex].texture?.identity.persistentID ?? Guid.Empty;
+                    changed |= form.Polygon("outline/" + slice.id.value, points, true, image, slice.pixelRect);
+                    int edge = Math.Clamp(m_outlineEdge, 0, points.Length - 1);
+                    _ = form.Integer("Vertex", ref edge, 0, points.Length - 1);
+                    m_outlineEdge = Math.Clamp(edge, 0, points.Length - 1);
+                    if (form.Button("Split Edge"))
+                    {
+                        Vector2 middle = (points[m_outlineEdge] + points[(m_outlineEdge + 1) % points.Length]) * 0.5f;
+                        slice.outline = [.. points.Take(m_outlineEdge + 1), middle, .. points.Skip(m_outlineEdge + 1)];
+                        changed = true;
+                    }
+                    if (points.Length > 3 && form.Button("Remove Vertex"))
+                    {
+                        slice.outline = [.. points.Take(m_outlineEdge), .. points.Skip(m_outlineEdge + 1)];
+                        changed = true;
+                    }
+                    m_slices[sliceIndex] = slice;
                 }
 
                 if (form.Button("Remove Slice"))
@@ -273,7 +303,7 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 texture.height,
                 Math.Max(1, m_gridWidth),
                 Math.Max(1, m_gridHeight),
-                new InnoEngine.Mathematics.Vector2(m_pivotX, m_pivotY)
+                new Vector2(m_pivotX, m_pivotY)
             );
             m_slices.Clear();
             m_slices.AddRange(slices);
@@ -286,7 +316,7 @@ public sealed partial class Rendering2DAssetDocumentProvider
             {
                 return false;
             }
-            return AddSlice(CreateSlice(GetSourceName(), new InnoEngine.Mathematics.Rect(0f, 0f, texture.width, texture.height)));
+            return AddSlice(CreateSlice(GetSourceName(), new Rect(0f, 0f, texture.width, texture.height)));
         }
 
         private bool AddManualSlice()
@@ -305,7 +335,7 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 return false;
             }
 
-            return AddSlice(CreateSlice($"{GetSourceName()}_{x}_{y}", new InnoEngine.Mathematics.Rect(x, y, width, height)));
+            return AddSlice(CreateSlice($"{GetSourceName()}_{x}_{y}", new Rect(x, y, width, height)));
         }
 
         private bool AddSlice(SpriteAtlasSlice2D slice)
@@ -327,14 +357,14 @@ public sealed partial class Rendering2DAssetDocumentProvider
 
         private SpriteAtlasSlice2D CreateSlice(
             string name,
-            InnoEngine.Mathematics.Rect rect
+            Rect rect
         ) => new()
         {
             id = SpriteRegionId.Create(),
             name = name,
             sourceIndex = m_sourceIndex,
             pixelRect = rect,
-            pivot = new InnoEngine.Mathematics.Vector2(m_pivotX, m_pivotY),
+            pivot = new Vector2(m_pivotX, m_pivotY),
             outline = []
         };
 

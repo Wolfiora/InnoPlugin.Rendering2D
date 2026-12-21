@@ -42,7 +42,11 @@ public sealed class Rendering2DComponentInspectionDrawer : IElementEditor
             choices = new Dictionary<string, string>(StringComparer.Ordinal);
             m_views.Add(frame.assetID, choices);
         }
-        var form = new Rendering2DForm(frame) { choices = choices };
+        var form = new Rendering2DForm(frame)
+        {
+            choices = choices,
+            changed = !frame.readOnly && SceneTools2D.MoveVertex(frame.input, element)
+        };
         switch (element)
         {
             case SpriteRenderer2D sprite:
@@ -88,7 +92,7 @@ public sealed class Rendering2DComponentInspectionDrawer : IElementEditor
                 throw new ArgumentException("The component has no 2D inspector.", nameof(element));
         }
         byte[]? replacement = form.changed && !frame.readOnly ? frame.EncodeElement(element) : null;
-        return new AssetEditorPage(form.items.ToArray(), replacement, selection: form.selection);
+        return new AssetEditorPage(form.items.ToArray(), replacement, gesture: form.gesture, selection: form.selection);
     }
 
     private static void DrawSprite(

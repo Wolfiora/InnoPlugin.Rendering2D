@@ -9,8 +9,8 @@ using InnoEngine.Logging;
 using InnoEngine.Mathematics;
 using InnoEngine.References;
 using InnoEngine.Rendering;
-using InnoEngine.Settings;
 using InnoEngine.Scene;
+using InnoEngine.Settings;
 
 namespace Inno.Plugin.Rendering2D;
 
@@ -614,37 +614,49 @@ public static class Rendering2DRenderer
             }
             return;
         }
-        IViewPointerTarget? target = null;
-        Vector2 targetPosition = default;
-        foreach ((IViewPointerTarget? pointer, _, RenderView view) in ordered)
-        {
-            if (pointer is null || !pointer.hasPointerCapture)
-                continue;
-            target = pointer;
-            _ = pointer.TryHit(view, input, out targetPosition);
-            break;
-        }
-        if (target is null && input.pointerInside)
-        {
-            foreach ((IViewPointerTarget? pointer, IReadOnlyList<Rendering2DQuad>? occluders,
-                         RenderView view) in ordered)
+        IViewPointerTarget? Pick(
+            RenderOutputInput sample,
+            out Vector2 local
+        ) {
+            local = default;
+            foreach ((IViewPointerTarget? pointer, _, RenderView view) in ordered)
             {
-                if (pointer is not null && pointer.TryHit(view, input, out targetPosition))
+                if (pointer is null || !pointer.hasPointerCapture)
                 {
-                    target = pointer;
+                    continue;
+                }
+                _ = pointer.TryHit(view, sample, out local);
+                return pointer;
+            }
+            if (!sample.pointerInside) return null;
+            foreach ((IViewPointerTarget? pointer, IReadOnlyList<Rendering2DQuad>? occluders, RenderView view) in ordered)
+            {
+                if (pointer is not null && pointer.TryHit(view, sample, out local))
+                {
+                    return pointer;
+                }
+                if (occluders is not null && occluders.Any(quad => SpriteCoversPointer(quad, view, sample)))
+                {
                     break;
                 }
-                if (occluders is not null && occluders.Any(quad => SpriteCoversPointer(quad, view, input)))
-                    break;
             }
+            return null;
         }
 
+        IViewPointerTarget? target = Pick(input, out Vector2 targetPosition);
         var seen = new HashSet<IViewPointerTarget>(ReferenceEqualityComparer.Instance);
-        var unique = new List<IViewPointerTarget>();
-        foreach ((IViewPointerTarget? pointer, _, _) in ordered)
+        List<IViewPointerTarget> unique = [];
+        foreach ((IViewPointerTarget? pointer, _, RenderView view) in ordered)
         {
-            if (pointer is not null && seen.Add(pointer))
-                unique.Add(pointer);
+            if (pointer is null || !seen.Add(pointer)) continue;
+            unique.Add(pointer);
+            if (pointer is IProjectedPointerTarget surface)
+            {
+                surface.BindProjection(
+                    view,
+                    position => ReferenceEquals(Pick(new RenderOutputInput(position, true, InputSnapshot.empty), out _), pointer)
+                );
+            }
         }
         if (input.buttonsPressed.Count > 0)
         {
