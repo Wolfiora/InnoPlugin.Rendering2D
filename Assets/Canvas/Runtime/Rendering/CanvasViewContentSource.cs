@@ -296,7 +296,7 @@ public sealed class CanvasViewContentSource : IViewContentSource, IViewContentFr
         CanvasViewDrawable drawable,
         Guid documentID,
         long documentVersion
-    ) : IViewPointerTarget, IDisposable
+    ) : IProjectedPointerTarget, IDisposable
     {
         private readonly Identity m_ownerIdentity = ownerIdentity;
         private bool m_disposed;
@@ -310,6 +310,29 @@ public sealed class CanvasViewContentSource : IViewContentSource, IViewContentFr
         public bool hasKeyboardFocus => isValid && m_keyboardFocused;
 
         public void SetKeyboardFocus(bool focused) => m_keyboardFocused = isValid && focused;
+
+        public void BindProjection(
+            RenderView view,
+            Func<Vector2, bool> receivesPointer
+        ) {
+            Matrix clipFromPlane = view.projectionMatrix * view.viewMatrix * planeTransform;
+            ui.SetInputProjection(context, point =>
+            {
+                if (!isValid || m_captured) return null;
+                var plane = new Vector4(point.x / layout.width - 0.5f, 0.5f - point.y / layout.height, 0f, 1f);
+                Vector4 clip = Vector4.Transform(plane, clipFromPlane);
+                if (clip.w <= 0.000001f || MathF.Abs(clip.z) > clip.w) return null;
+                var pixel = new Vector2(
+                    (clip.x / clip.w + 1f) * view.viewport.width * 0.5f,
+                    (1f - clip.y / clip.w) * view.viewport.height * 0.5f
+                );
+                if (pixel.x < 0 || pixel.y < 0 || pixel.x >= view.viewport.width || pixel.y >= view.viewport.height)
+                {
+                    return null;
+                }
+                return receivesPointer(pixel) ? pixel : null;
+            });
+        }
 
         public bool TryHit(
             RenderView view,
@@ -409,6 +432,7 @@ public sealed class CanvasViewContentSource : IViewContentSource, IViewContentFr
             {
                 return;
             }
+            if (isValid) ui.SetInputProjection(context, null);
             m_disposed = true;
             m_captured = false;
             m_keyboardFocused = false;
