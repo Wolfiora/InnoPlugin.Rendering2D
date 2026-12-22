@@ -85,7 +85,9 @@ internal static class Rendering2DFrameCollector
         Rendering2DCameraSnapshot camera,
         int pixelWidth,
         int pixelHeight,
-        Rendering2DViewportOptions? options
+        Rendering2DViewportOptions? options,
+        Rendering2DGeometryCache? cache = null,
+        Rendering2DFrameFingerprint fingerprint = default
     ) {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelWidth);
@@ -110,7 +112,8 @@ internal static class Rendering2DFrameCollector
             cameraState.projection,
             camera.cullingMask.value
         );
-        ViewContentItem[] externalItems = [];
+        List<ViewContentItem> externalItems = [];
+        List<Rendering2DSortKey> layout = [];
         if (options is { viewContent: not null, content: not null })
         {
             var context = new ViewContentContext(
@@ -122,8 +125,82 @@ internal static class Rendering2DFrameCollector
                 options.input,
                 options.views
             );
-            externalItems = options.viewContent.Collect(context).ToArray();
+            foreach (ViewContentItem item in options.viewContent.Collect(context))
+            {
+                GameObject? owner = item.owner.Resolve<GameObject>();
+                if (owner is null || !owner.activeInHierarchy || !camera.cullingMask.Contains(owner.layer)) continue;
+
+                layout.Add(CreateGroupedSortKey(owner, settings, "default", 0, layout.Count));
+                externalItems.Add(item);
+            }
         }
+
+        // Cache only the positions of external draws. Their payload and pointer targets belong to this frame.
+        Rendering2DFrame geometry;
+        if (cache is null)
+        {
+            geometry = CollectGeometry();
+        }
+        else
+        {
+            lock (cache)
+            {
+                if (cache.frame is null || cache.fingerprint != fingerprint || !cache.layout.SequenceEqual(layout))
+                {
+                    geometry = CollectGeometry();
+                    cache.layout = [.. layout];
+                    cache.fingerprint = fingerprint;
+                    cache.frame = geometry;
+                }
+                else
+                {
+                    geometry = cache.frame;
+                }
+            }
+        }
+
+        if (externalItems.Count == 0) return geometry;
+
+        Rendering2DSceneDraw[] draws = [.. geometry.sceneDraws];
+        for (int index = 0; index < draws.Length; index++)
+        {
+            Rendering2DSceneDraw draw = draws[index];
+            if (draw.contentIndex < 0) continue;
+            draws[index] = draw with { content = externalItems[draw.contentIndex] };
+        }
+        return geometry with { sceneDraws = draws };
+
+        Rendering2DFrame CollectGeometry()
+        {
+            return BuildGeometry(
+                scope,
+                camera,
+                pixelWidth,
+                pixelHeight,
+                options,
+                settings,
+                diagnostics,
+                defaultMaterial,
+                cameraState,
+                view,
+                layout
+            );
+        }
+    }
+
+    private static Rendering2DFrame BuildGeometry(
+        Rendering2DSceneScope scope,
+        Rendering2DCameraSnapshot camera,
+        int pixelWidth,
+        int pixelHeight,
+        Rendering2DViewportOptions? options,
+        Rendering2DProjectSettings settings,
+        List<string> diagnostics,
+        MaterialAsset? defaultMaterial,
+        CameraState cameraState,
+        RenderView view,
+        IReadOnlyList<Rendering2DSortKey> layout
+    ) {
         Rendering2DLight[] lights = CollectLights(scope, cameraState.bounds);
         Rendering2DShadowCaster[] shadowCasters = CollectShadowCasters(scope, camera.cullingMask, cameraState.bounds);
         List<MaskSnapshot> masks = CollectMasks(
@@ -218,9 +295,7 @@ internal static class Rendering2DFrameCollector
         ) => left.sortKey.CompareTo(right.sortKey));
         (Rendering2DDrawBatch[] batches, Rendering2DSceneDraw[] sceneDraws) = BuildSceneDraws(
             quads,
-            externalItems,
-            settings,
-            camera.cullingMask,
+            layout,
             Math.Max(1, settings.maximumQuadsPerBatch)
         );
         return new Rendering2DFrame
@@ -312,10 +387,24 @@ internal static class Rendering2DFrameCollector
         hash.Add(owner.activeInHierarchy);
         hash.Add(owner.layer.index);
         AddTransform(ref hash, owner.transform);
+        for (Transform? cursor = owner.transform; cursor is not null; cursor = cursor.parent)
+        {
+            if (!cursor.gameObject.TryGetComponent(out SortingGroup2D? group)
+                || group is not { isActiveAndEnabled: true }
+            ) {
+                continue;
+            }
+            hash.Add(cursor.gameObject.identity.persistentID);
+            hash.Add(cursor.worldPosition.z);
+            hash.Add(group.sortingLayer);
+            hash.Add(group.orderInLayer);
+            break;
+        }
         if (drawable.sprite is SpriteRenderer2D sprite)
         {
             hash.Add(true);
             hash.Add(sprite.isActiveAndEnabled);
+            hash.Add(sprite.pointerPassThrough);
             AddSpriteReference(ref hash, sprite.sprite);
             AddSpriteReference(ref hash, sprite.crossFadeSprite);
             hash.Add(sprite.crossFadeWeight);
@@ -464,6 +553,8 @@ internal static class Rendering2DFrameCollector
         hash.Add(true);
         hash.Add(asset.identity.persistentID);
         hash.Add(asset.contentVersion);
+        hash.Add(asset.isMissing);
+        hash.Add(asset.identity.runtimeIdentity?.runtimeID ?? 0);
     }
 
     private static void AddPoints(
@@ -1892,27 +1983,18 @@ internal static class Rendering2DFrameCollector
 
     private static (Rendering2DDrawBatch[] batches, Rendering2DSceneDraw[] draws) BuildSceneDraws(
         IReadOnlyList<Rendering2DQuad> quads,
-        IReadOnlyList<ViewContentItem> externalItems,
-        Rendering2DProjectSettings settings,
-        GameLayerMask cullingMask,
+        IReadOnlyList<Rendering2DSortKey> layout,
         int maximumQuadsPerBatch
     ) {
-        var candidates = new List<SceneDrawCandidate>(quads.Count + externalItems.Count);
+        var candidates = new List<SceneDrawCandidate>(quads.Count + layout.Count);
         foreach (Rendering2DQuad quad in quads)
         {
-            candidates.Add(new SceneDrawCandidate(quad.sortKey, quad, null));
+            candidates.Add(new SceneDrawCandidate(quad.sortKey, quad, -1));
         }
-        int sequence = quads.Count;
-        foreach (ViewContentItem item in externalItems)
+        for (int index = 0; index < layout.Count; index++)
         {
-            GameObject? owner = item.owner.Resolve<GameObject>();
-            if (owner is null || !owner.activeInHierarchy || !cullingMask.Contains(owner.layer))
-            {
-                continue;
-            }
-            candidates.Add(
-                new SceneDrawCandidate(CreateGroupedSortKey(owner, settings, "default", 0, sequence++), null, item)
-            );
+            Rendering2DSortKey key = layout[index] with { sequence = quads.Count + index };
+            candidates.Add(new SceneDrawCandidate(key, null, index));
         }
         candidates.Sort(static (
             left,
@@ -1930,10 +2012,7 @@ internal static class Rendering2DFrameCollector
                 continue;
             }
             FlushRun();
-            if (candidate.content is ViewContentItem content)
-            {
-                draws.Add(new Rendering2DSceneDraw(null, content));
-            }
+            draws.Add(new Rendering2DSceneDraw(null, null, contentIndex: candidate.contentIndex));
         }
         FlushRun();
         return (batches.ToArray(), draws.ToArray());
@@ -2187,7 +2266,7 @@ internal static class Rendering2DFrameCollector
     private readonly record struct SceneDrawCandidate(
         Rendering2DSortKey key,
         Rendering2DQuad? quad,
-        ViewContentItem? content
+        int contentIndex
     );
 
     private readonly record struct CameraState(

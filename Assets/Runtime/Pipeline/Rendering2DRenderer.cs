@@ -95,8 +95,7 @@ public sealed class Rendering2DSceneScope
     internal Rendering2DFrameFingerprint backbufferCameraPlanFingerprint;
     internal Rendering2DRenderer.CameraPlan? allCameraPlan;
     internal Rendering2DRenderer.CameraPlan? backbufferCameraPlan;
-    internal Rendering2DFrameFingerprint stackFrameFingerprint;
-    internal Rendering2DViewportFrame? stackFrame;
+    internal readonly ConditionalWeakTable<Camera2D, Rendering2DGeometryCache> geometry = new();
 
     /// <summary>
     /// Creates an immutable explicit scene scope containing only scenes that declare a 2D extraction system.
@@ -154,10 +153,13 @@ public sealed class Rendering2DSceneScope
         for (int index = 0; index < m_entries.Length; index++)
         {
             Rendering2DSceneEntry entry = m_entries[index];
-            m_entries[index] = new Rendering2DSceneEntry(
-                entry.scene,
-                entry.extraction,
-                entry.extraction.Capture());
+            Rendering2DSceneSnapshot snapshot = entry.extraction.Capture();
+            if (snapshot == entry.snapshot) continue;
+
+            geometry.Clear();
+            allCameraPlan = null;
+            backbufferCameraPlan = null;
+            m_entries[index] = new Rendering2DSceneEntry(entry.scene, entry.extraction, snapshot);
         }
     }
 }
@@ -218,6 +220,13 @@ public sealed class Rendering2DSceneScopeCache
         return m_scope!;
     }
 
+    internal void Clear()
+    {
+        m_scope = null;
+        m_roots = [];
+        m_systems = [];
+    }
+
     private bool Matches(IReadOnlyList<Identity> roots)
     {
         if (m_scope is null || roots.Count != m_roots.Length)
@@ -252,7 +261,6 @@ public sealed class Rendering2DSceneScopeCache
 /// </summary>
 public static class Rendering2DRenderer
 {
-    private static readonly ConditionalWeakTable<Camera2D, ViewportFrameCache> S_VIEWPORT_FRAMES = new();
     private static readonly List<PipelineSettingsCache> S_PIPELINE_SETTINGS = [];
     private static readonly object S_SETTINGS_LOCK = new();
     private static Guid s_settingsOwner;
@@ -395,19 +403,7 @@ public static class Rendering2DRenderer
         ArgumentNullException.ThrowIfNull(scope);
         scope.Refresh();
         bool backbufferOnly = options?.backbufferOnly ?? false;
-        Rendering2DFrameFingerprint planFingerprint = ComputeCameraPlanFingerprint(scope, backbufferOnly);
-        CameraPlan? plan;
-        lock (scope.cacheGate)
-        {
-            CameraPlan? cached = backbufferOnly ? scope.backbufferCameraPlan : scope.allCameraPlan;
-            Rendering2DFrameFingerprint cachedFingerprint = backbufferOnly
-                ? scope.backbufferCameraPlanFingerprint
-                : scope.allCameraPlanFingerprint;
-            plan = cached is not null && cachedFingerprint == planFingerprint
-                ? cached
-                : null;
-        }
-        plan ??= BuildCameraPlan(scope, backbufferOnly);
+        CameraPlan plan = BuildCameraPlan(scope, backbufferOnly);
         if (plan.cameras.Length == 0)
             throw new InvalidOperationException("No enabled 2D base camera is available in the explicit scene scope.");
         Rendering2DFrameFingerprint contentFingerprint = Rendering2DFrameCollector.ComputeFingerprint(
@@ -422,14 +418,6 @@ public static class Rendering2DRenderer
         stackFingerprintBuilder.Add(plan.fingerprint.first);
         stackFingerprintBuilder.Add(plan.fingerprint.second);
         Rendering2DFrameFingerprint stackFingerprint = stackFingerprintBuilder.Build();
-        Rendering2DViewportFrame? cachedFrame = null;
-        lock (scope.cacheGate)
-        {
-            if (scope.stackFrame is not null && scope.stackFrameFingerprint == stackFingerprint)
-                cachedFrame = scope.stackFrame;
-        }
-        if (cachedFrame is not null && options?.viewContent is null)
-            return cachedFrame;
 
         Rendering2DFrame[] frames = new Rendering2DFrame[plan.cameras.Length];
         RenderView[] views = plan.cameras.Select(camera =>
@@ -464,16 +452,13 @@ public static class Rendering2DRenderer
                     sessionId = options?.sessionId ?? "primary",
                     frameIndex = options?.frameIndex ?? 0,
                     deltaTime = options?.deltaTime ?? 0f
-                });
+                },
+                scope.geometry.GetValue(camera, static _ => new Rendering2DGeometryCache()),
+                stackFingerprint
+            );
         }
         RouteInput(frames, options);
-        var result = new Rendering2DViewportFrame(frames);
-        lock (scope.cacheGate)
-        {
-            scope.stackFrameFingerprint = stackFingerprint;
-            scope.stackFrame = result;
-        }
-        return result;
+        return new Rendering2DViewportFrame(frames);
     }
 
     /// <summary>
@@ -513,24 +498,17 @@ public static class Rendering2DRenderer
             pixelWidth,
             pixelHeight,
             options);
-        ViewportFrameCache cache = S_VIEWPORT_FRAMES.GetValue(camera, static _ => new ViewportFrameCache());
-        lock (cache)
-        {
-            if (cache.frame is not null && cache.fingerprint == fingerprint && options?.viewContent is null)
-                return cache.frame;
-            Rendering2DFrame collected = Rendering2DFrameCollector.Collect(
-                scope,
-                Rendering2DCameraSnapshot.Capture(camera),
-                pixelWidth,
-                pixelHeight,
-                options
-            );
-            RouteInput([collected], options);
-            var frame = new Rendering2DViewportFrame(collected);
-            cache.fingerprint = fingerprint;
-            cache.frame = frame;
-            return frame;
-        }
+        Rendering2DFrame collected = Rendering2DFrameCollector.Collect(
+            scope,
+            Rendering2DCameraSnapshot.Capture(camera),
+            pixelWidth,
+            pixelHeight,
+            options,
+            scope.geometry.GetValue(camera, static _ => new Rendering2DGeometryCache()),
+            fingerprint
+        );
+        RouteInput([collected], options);
+        return new Rendering2DViewportFrame(collected);
     }
 
     /// <summary>
@@ -1076,11 +1054,6 @@ public static class Rendering2DRenderer
         return false;
     }
 
-    private sealed class ViewportFrameCache
-    {
-        internal Rendering2DFrameFingerprint fingerprint;
-        internal Rendering2DViewportFrame? frame;
-    }
 
 }
 
@@ -1321,7 +1294,14 @@ public sealed class Rendering2DModel : IRenderModel
     }
 
     /// <inheritdoc />
-    public void Dispose() { }
+    public void Dispose()
+    {
+        m_options.viewContent = null;
+        m_options.content = null;
+        m_options.input = RenderOutputInput.empty;
+        m_scopeCache.Clear();
+        m_lastDiagnostics = null;
+    }
 
     private void PublishPlanDiagnostics(IReadOnlyList<string> diagnostics)
     {
