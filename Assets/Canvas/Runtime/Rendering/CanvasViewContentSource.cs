@@ -53,8 +53,7 @@ public sealed class CanvasViewContentSource : IViewContentSource, IViewContentFr
             foreach (GameObject owner in scene.GetObjects())
             {
                 if (!owner.TryGetComponent(out Canvas? canvas)
-                    || canvas is null
-                    || !canvas.isActiveAndEnabled
+                    || canvas is not { isActiveAndEnabled: true, screenSpace: false }
                 ) {
                     continue;
                 }

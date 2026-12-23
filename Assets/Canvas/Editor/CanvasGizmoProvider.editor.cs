@@ -32,7 +32,7 @@ public sealed class CanvasGizmoProvider : EditorGizmoProvider
             {
                 if (!owner.activeInHierarchy
                     || !owner.TryGetComponent(out Canvas? canvas)
-                    || canvas is not { isActiveAndEnabled: true }
+                    || canvas is not { isActiveAndEnabled: true, screenSpace: false }
                 ) {
                     continue;
                 }
