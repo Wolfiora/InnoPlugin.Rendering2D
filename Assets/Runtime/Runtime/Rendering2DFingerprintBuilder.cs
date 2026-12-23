@@ -1,13 +1,7 @@
 using System;
 using System.Buffers.Binary;
-using System.Collections.Generic;
-using System.Linq;
-using InnoEngine.Assets;
-using InnoEngine.Core;
 using InnoEngine.Mathematics;
 using InnoEngine.Rendering;
-using InnoEngine.Scene;
-using InnoEngine.Settings;
 
 namespace Inno.Plugin.Rendering2D;
 
@@ -35,9 +29,11 @@ internal struct Rendering2DFingerprintBuilder
 
     internal void Add(ulong value)
     {
-        for (int index = 0; index < sizeof(ulong); index++)
+        // Mix whole fields so repeated sprite layouts cannot cancel identical changes at a fixed byte interval.
+        unchecked
         {
-            Mix((byte)((value >> (index * 8)) & byte.MaxValue));
+            m_first = (m_first ^ value) * 1_099_511_628_211UL;
+            m_second = RotateLeft(m_second + value, 27) * 0x9E37_79B9_7F4A_7C15UL;
         }
     }
 
@@ -61,10 +57,8 @@ internal struct Rendering2DFingerprintBuilder
     {
         Span<byte> bytes = stackalloc byte[16];
         _ = value.TryWriteBytes(bytes);
-        for (int index = 0; index < bytes.Length; index++)
-        {
-            Mix(bytes[index]);
-        }
+        Add(BinaryPrimitives.ReadUInt64LittleEndian(bytes));
+        Add(BinaryPrimitives.ReadUInt64LittleEndian(bytes[8..]));
     }
 
     internal void Add(Vector2 value)
@@ -99,14 +93,6 @@ internal struct Rendering2DFingerprintBuilder
     }
 
     internal readonly Rendering2DFrameFingerprint Build() => new(m_first, m_second);
-
-    private void Mix(byte value)
-    {
-        m_first = RotateLeft(m_first, 5) ^ value ^ 0x9E37_79B9_7F4A_7C15UL;
-        m_second = RotateLeft(m_second, 13)
-                   ^ ((ulong)value << 32)
-                   ^ 0xC2B2_AE3D_27D4_EB4FUL;
-    }
 
     private static ulong RotateLeft(
         ulong value,

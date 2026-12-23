@@ -11,7 +11,7 @@ using InnoEngine.Settings;
 
 namespace Inno.Plugin.Rendering2D;
 
-internal sealed class Rendering2DFrame
+internal sealed record Rendering2DFrame
 {
     internal required RenderView view { get; init; }
     internal required int cameraPriority { get; init; }
@@ -63,6 +63,13 @@ internal sealed class Rendering2DFrame
         }
         return null;
     }
+}
+
+internal sealed class Rendering2DGeometryCache
+{
+    internal Rendering2DFrameFingerprint fingerprint;
+    internal Rendering2DSortKey[] layout = [];
+    internal Rendering2DFrame? frame;
 }
 
 internal sealed record Rendering2DFrameSequence(Rendering2DFrame[] frames);
@@ -128,7 +135,8 @@ internal sealed record Rendering2DDrawBatch(
 internal readonly record struct Rendering2DSceneDraw(
     Rendering2DDrawBatch? batch,
     ViewContentItem? content,
-    IReadOnlyList<Rendering2DQuad>? pointerOccluders = null
+    IReadOnlyList<Rendering2DQuad>? pointerOccluders = null,
+    int contentIndex = -1
 );
 
 internal sealed record Rendering2DPickRecord(
