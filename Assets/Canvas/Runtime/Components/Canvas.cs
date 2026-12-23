@@ -8,13 +8,13 @@ using InnoEngine.UI;
 namespace Inno.Plugin.Rendering2D.Canvas;
 
 /// <summary>
-/// Declares a retained UI document on this object's transformed world plane.
+/// Owns a retained UI document for the lifetime of an enabled scene component.
 /// </summary>
 [StableTypeID("385f32c2-aa2f-4383-82d0-dcedb722e680")]
 [Icon(IconIDs.CANVAS)]
 public sealed partial class Canvas : GameBehavior
 {
-    private readonly CanvasRenderState m_renderState = new();
+    private CanvasRenderState? m_renderState;
     private UIContextHandle m_context;
     private UIDocumentHandle m_loadedDocument;
     private IUIService? m_ui;
@@ -38,15 +38,41 @@ public sealed partial class Canvas : GameBehavior
     /// Gets or sets the imported RML document displayed by this canvas.
     /// </summary>
     [SerializableProperty]
-    [Header("Document", "Choose the UI document rendered on this object's world plane.")]
+    [Header("Document", "Choose a UI document and its coordinate space.")]
     [InspectorName("Source")]
-    public UIDocumentAsset? document { get; set; }
+    public UIDocumentAsset? document
+    {
+        get;
+        set
+        {
+            if (ReferenceEquals(field, value)) return;
+            ReleaseDocument();
+            field = value;
+        }
+    }
+
+    /// <summary>
+    /// Uses the session HUD when enabled and the object plane otherwise. Changing space retires the previous document.
+    /// </summary>
+    [SerializableProperty]
+    [InspectorName("Screen Space")]
+    public bool screenSpace
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            ReleaseDocument();
+            field = value;
+        }
+    }
 
     /// <summary>
     /// Gets or sets the fixed horizontal RML layout extent in logical pixels.
     /// </summary>
     [SerializableProperty]
     [Header("Layout", "Logical size used for layout before the scene Transform is applied.")]
+    [ShowIf(nameof(screenSpace), false)]
     [InspectorName("Width (px)")]
     [Range(1, 4096)]
     public int referenceWidth
@@ -61,6 +87,7 @@ public sealed partial class Canvas : GameBehavior
     /// Gets or sets the fixed vertical RML layout extent in logical pixels.
     /// </summary>
     [SerializableProperty]
+    [ShowIf(nameof(screenSpace), false)]
     [InspectorName("Height (px)")]
     [Range(1, 4096)]
     public int referenceHeight
@@ -72,7 +99,7 @@ public sealed partial class Canvas : GameBehavior
     }
 
     /// <summary>
-    /// Gets whether the plugin currently owns a live UI context for this component.
+    /// Gets whether this component currently has a live document.
     /// </summary>
     public bool isReady => m_ui is { } ui && IsCurrentDocument(ui, m_context, m_loadedDocument);
 
@@ -189,11 +216,11 @@ public sealed partial class Canvas : GameBehavior
         string source,
         UITextureData texture
     ) {
-        var (ui, context, _) = RequireDocument();
-        ui.RegisterTexture(context, source, texture);
+        var (ui, context, loaded) = RequireDocument();
+        ui.RegisterTexture(context, source, texture, loaded);
     }
 
-    internal CanvasRenderState renderState => m_renderState;
+    internal CanvasRenderState renderState => m_renderState ??= new CanvasRenderState();
 
     /// <inheritdoc/>
     protected override void Update()
@@ -201,6 +228,11 @@ public sealed partial class Canvas : GameBehavior
         if (m_ui is { } ui && !IsCurrentDocument(ui, m_context, m_loadedDocument))
         {
             ReleaseDocument();
+        }
+        if (screenSpace && document is { isMissing: false, source: not null })
+        {
+            var (service, context, loaded) = RequireDocument();
+            PublishEvents(service.DrainEvents(context, loaded));
         }
         m_eventDispatcher.Flush();
     }
@@ -242,12 +274,15 @@ public sealed partial class Canvas : GameBehavior
         }
         if (!m_context.isValid)
         {
-            UIContextHandle context = ui.CreateContext(
-                new UIContextOptions($"Canvas/{identity.runtimeIdentity}", width, height, density)
-            );
+            UIContextHandle context = screenSpace
+                                      ? ui.hud
+                                      : ui.CreateContext(
+                                          new UIContextOptions($"Canvas/{identity.runtimeIdentity}", width, height, density)
+                                      );
+            UIDocumentHandle loaded = default;
             try
             {
-                UIDocumentHandle loaded = ui.LoadDocument(context, source);
+                loaded = ui.LoadDocument(context, source);
                 ui.ShowDocument(context, loaded);
                 m_ui = ui;
                 m_context = context;
@@ -260,12 +295,13 @@ public sealed partial class Canvas : GameBehavior
             }
             catch
             {
-                ui.DestroyContext(context);
+                Close(ui, context, loaded);
                 throw;
             }
         }
-        else if (m_viewportWidth != width || m_viewportHeight != height || m_density != density)
-        {
+        else if (!screenSpace
+                 && (m_viewportWidth != width || m_viewportHeight != height || m_density != density)
+        ) {
             ui.SetViewport(m_context, width, height, density);
             m_viewportWidth = width;
             m_viewportHeight = height;
@@ -288,17 +324,33 @@ public sealed partial class Canvas : GameBehavior
         m_eventDispatcher.DiscardPending();
         IUIService? ui = m_ui;
         UIContextHandle context = m_context;
+        UIDocumentHandle loaded = m_loadedDocument;
         m_ui = null;
         m_context = default;
         m_loadedDocument = default;
-        m_renderState.Clear();
+        m_renderState = null;
         if (ui is not null && context.isValid)
         {
             try
             {
-                ui.DestroyContext(context);
+                Close(ui, context, loaded);
             }
             catch (ObjectDisposedException) { }
+        }
+    }
+
+    private void Close(
+        IUIService ui,
+        UIContextHandle context,
+        UIDocumentHandle loaded
+    ) {
+        if (!screenSpace)
+        {
+            ui.DestroyContext(context);
+        }
+        else if (loaded.isValid)
+        {
+            ui.CloseDocument(context, loaded);
         }
     }
 

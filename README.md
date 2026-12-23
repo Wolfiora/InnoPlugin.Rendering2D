@@ -13,7 +13,7 @@ In the File Browser, choose **Create → Rendering 2D** to create a native asset
 
 ## Working with 2D assets
 
-- Install the single Rendering2D archive. `Assets/Canvas` owns the Canvas behavior, event subscriptions, material, shaders and preview. The renderer consumes its world content through the same engine contracts as any other provider.
+- Install the single Rendering2D archive. `Assets/Canvas` owns the Canvas behavior, event subscriptions, material, shaders and preview. Leave `Canvas.screenSpace` off for **World Space** on an object plane. Enable it for **Screen Space** on the session HUD. Screen Space requires no Camera2D and closes only its own document on disable. Use relative image sources for per-document textures. The renderer consumes its world content through the same engine contracts as any other provider.
 - In an atlas, select a region. Use **Automatic Outline** to trace the dominant alpha contour on import. Use **Edit Packed Outline** or **Rectangle Outline**, drag a vertex, then split or remove edges. Coordinates are normalized relative to the untrimmed source.
 - Use the light or shadow Inspector to drag polygon vertices. The selected Scene object shows the transformed polygon. The Inspector stores local coordinates, with the light range applied during rendering.
 - In a Tile Set, set a neighbor condition, orientation and result. Fixed rules use one image. Random rules select a stable variant per cell. Animation rules use the selected speed. Open a Tilemap to paint with the same projection the renderer uses. Choose Rectangle, Hexagon, Isometric or Isometric Z as Y.

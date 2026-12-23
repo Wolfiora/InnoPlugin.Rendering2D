@@ -87,7 +87,7 @@ internal sealed class CanvasViewDrawable : IViewDrawable, IDisposable
         for (int index = 0; index < m_frame.commands.Count; index++)
         {
             UIDrawCommand draw = m_frame.commands[index];
-            if (!m_renderState.meshes.TryGetValue(draw.mesh.value, out UIMeshUpdate? mesh))
+            if (!m_renderState.meshes.TryGetValue(draw.mesh, out UIMeshUpdate? mesh))
             {
                 throw new InvalidOperationException($"Canvas references unavailable mesh {draw.mesh.value}.");
             }
@@ -131,7 +131,7 @@ internal sealed class CanvasViewDrawable : IViewDrawable, IDisposable
             PersistentTextureHandle texture = white;
             if (draw.texture.isValid)
             {
-                if (!m_renderState.textures.TryGetValue(draw.texture.value, out UITextureUpdate? update))
+                if (!m_renderState.textures.TryGetValue(draw.texture, out UITextureUpdate? update))
                 {
                     throw new InvalidOperationException($"Canvas references unavailable texture {draw.texture.value}.");
                 }
@@ -186,7 +186,7 @@ internal sealed class CanvasViewDrawable : IViewDrawable, IDisposable
         m_width = width;
         m_height = height;
         m_transform = transform;
-        m_renderState.Apply(frame);
+        frame.ApplyTo(m_renderState.meshes, m_renderState.textures, static mesh => mesh, static texture => texture);
         foreach (UITextureHandle texture in frame.releasedTextures)
         {
             Release(TextureID(texture.value));
