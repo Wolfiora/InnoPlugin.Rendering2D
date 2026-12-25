@@ -25,32 +25,37 @@ public sealed class Rendering2DGizmoProvider : EditorGizmoProvider
             {
                 continue;
             }
-            foreach (GameObject owner in scene.GetObjects())
+            foreach (Camera2D camera in scene.GetComponents<Camera2D>())
             {
-                if (!owner.activeInHierarchy)
+                if (!camera.isActiveAndEnabled)
                 {
                     continue;
                 }
-                bool selected = owner.identity.runtimeIdentity == context.selected;
-                if (owner.TryGetComponent(out Camera2D? camera) && camera is { isActiveAndEnabled: true })
+                GameObject owner = camera.gameObject;
+                sink.Icon(owner.identity, owner.transform.worldPosition, IconIDs.CAMERA);
+                if (owner.identity.runtimeIdentity == context.selected)
                 {
-                    sink.Icon(owner.identity, owner.transform.worldPosition, IconIDs.CAMERA);
-                    if (selected)
-                    {
-                        DrawCamera(camera, context, sink);
-                    }
+                    DrawCamera(camera, context, sink);
                 }
-                if (selected && owner.TryGetComponent(out ShadowCaster2D? caster) && caster is { isActiveAndEnabled: true })
+            }
+            foreach (ShadowCaster2D caster in scene.GetComponents<ShadowCaster2D>())
+            {
+                if (caster.isActiveAndEnabled && caster.gameObject.identity.runtimeIdentity == context.selected)
                 {
-                    DrawShape(owner.transform, caster.shape, 1f, sink);
+                    DrawShape(caster.gameObject.transform, caster.shape, 1f, sink);
                 }
-                if (owner.TryGetComponent(out Light2D? light) && light is { isActiveAndEnabled: true })
+            }
+            foreach (Light2D light in scene.GetComponents<Light2D>())
+            {
+                if (!light.isActiveAndEnabled)
                 {
-                    sink.Icon(owner.identity, owner.transform.worldPosition, IconIDs.LIGHT);
-                    if (selected)
-                    {
-                        DrawLight(light, sink);
-                    }
+                    continue;
+                }
+                GameObject owner = light.gameObject;
+                sink.Icon(owner.identity, owner.transform.worldPosition, IconIDs.LIGHT);
+                if (owner.identity.runtimeIdentity == context.selected)
+                {
+                    DrawLight(light, sink);
                 }
             }
         }
