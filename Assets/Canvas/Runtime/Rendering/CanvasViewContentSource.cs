@@ -50,13 +50,13 @@ public sealed class CanvasViewContentSource : IViewContentSource, IViewContentFr
             {
                 continue;
             }
-            foreach (GameObject owner in scene.GetObjects())
+            foreach (Canvas canvas in scene.GetComponents<Canvas>())
             {
-                if (!owner.TryGetComponent(out Canvas? canvas)
-                    || canvas is not { isActiveAndEnabled: true, screenSpace: false }
-                ) {
+                if (!canvas.isActiveAndEnabled || canvas.screenSpace)
+                {
                     continue;
                 }
+                GameObject owner = canvas.gameObject;
                 if (canvas.identity.runtimeIdentity is not RuntimeIdentity id)
                 {
                     continue;
