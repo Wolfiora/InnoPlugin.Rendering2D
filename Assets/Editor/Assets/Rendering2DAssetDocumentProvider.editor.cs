@@ -12,20 +12,15 @@ namespace Inno.Plugin.Rendering2D;
 /// <summary>
 /// Presents editable native assets while the host owns the draft, history and saving.
 /// </summary>
+[AssetEditor(typeof(SpriteAnimation2DAsset))]
+[AssetEditor(typeof(SpriteAtlas2DAsset))]
+[AssetEditor(typeof(TileSet2DAsset))]
+[AssetEditor(typeof(Tilemap2DAsset))]
+[AssetEditor(typeof(ParticleEffect2DAsset))]
+[AssetEditor(typeof(PostProcessProfile2DAsset))]
 public sealed partial class Rendering2DAssetDocumentProvider : IAssetCommandProvider
 {
     private readonly Dictionary<Type, (Guid id, Draft view)> m_views = [];
-
-    /// <inheritdoc/>
-    public IReadOnlyList<Type> assetTypes { get; } =
-    [
-        typeof(SpriteAnimation2DAsset),
-        typeof(SpriteAtlas2DAsset),
-        typeof(TileSet2DAsset),
-        typeof(Tilemap2DAsset),
-        typeof(ParticleEffect2DAsset),
-        typeof(PostProcessProfile2DAsset)
-    ];
 
     /// <inheritdoc/>
     public IReadOnlyList<AssetCommand> GetCommands(Type assetType)

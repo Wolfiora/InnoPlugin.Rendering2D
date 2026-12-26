@@ -10,6 +10,7 @@ namespace Inno.Plugin.Rendering2D;
 /// <summary>
 /// Presents renderer limits, pipeline selection and sorting layers in the staged Project Settings document.
 /// </summary>
+[ElementEditor(typeof(Rendering2DProjectSettings))]
 public sealed class Rendering2DProjectSettingsEditor : IElementEditor
 {
     private const string RENDERER = "Project/Rendering/2D/Renderer";
@@ -20,9 +21,6 @@ public sealed class Rendering2DProjectSettingsEditor : IElementEditor
     private string m_layerError = string.Empty;
     private string m_newName = "Layer";
     private int m_newOrder;
-
-    /// <inheritdoc/>
-    public IReadOnlyList<Type> elementTypes { get; } = [typeof(Rendering2DProjectSettings)];
 
     /// <inheritdoc/>
     public IReadOnlyList<string> sections { get; } = [RENDERER, SORTING_LAYERS];

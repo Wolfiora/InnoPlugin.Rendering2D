@@ -200,7 +200,7 @@ For the full feature contract, authoring APIs, camera composition rules, custom 
 
 ## Authoring tests
 
-The GPU workflow targets InnoEngine commit `29b6fec483aceb6db400eb7d9fa844227b290d56`.
+The GPU workflow targets InnoEngine commit `cfc11d363f6e68f24ea1b620e11c7779f6d438a8`.
 The animator lifecycle test opens its scene through `World.LoadNewScene` inside an active
 `SceneWorld` scope and binds its asset lookup through an `AssetExecutionContext` instance.
 The native draft test replaces the active editor and checks that unsaved edits and the saved baseline remain available.
@@ -232,6 +232,8 @@ This project is available under the [MIT License](LICENSE).
 
 ## Editor presentation ownership
 
+Each editor declares one attribute per target in `InnoEditor.Assets`. The asset document provider uses `[AssetEditor(typeof(SpriteAtlas2DAsset))]` alongside its other asset targets. The component inspector uses `[ElementEditor(typeof(SpriteRenderer2D))]` and the project settings editor uses `[ElementEditor(typeof(Rendering2DProjectSettings))]`. Adding a target to a provider reuses the same instance.
+
 The isolated worker receives an `AssetEditorFrame` and returns an `AssetEditorPage` with controls, previews and any proposed edit. The Editor owns native widgets, selection, the draft revision, saving and undo history. A gesture can span several input samples. The Editor rejects stale responses if the draft changes or the worker retires.
 
 The plugin keeps its viewport, asset and gameplay logic against logical `InnoEditor.*` / `InnoEngine.*` APIs. It does not access native ImGui pointers or own another event dispatcher or Undo stack.
@@ -244,4 +246,4 @@ The Scene viewport offers **2D** for an active scene with a 2D extraction system
 - Select a tilemap renderer with an editable map. Set the active layer, tile, rotation, flip and tint in the tilemap document. Choose **Tile Palette Brush** or **Erase Tiles** in the Scene. One release edits the same asset draft, so every renderer referencing that source sees the saved change. Save the document to publish the draft to the renderer.
 - Press Escape before releasing to discard the preview. Switching scenes cancels unfinished input. Select **No tool** to return to picking.
 
-The plugin requires an engine build exposing viewport controls and asset editor paths. An older Editor cannot compile the updated Editor scripts.
+Use an engine build that exports `AssetEditorAttribute` and `ElementEditorAttribute` to Editor scripts. The GPU workflow pins the tested engine revision.
