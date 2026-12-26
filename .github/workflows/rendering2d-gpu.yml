@@ -33,18 +33,14 @@ permissions:
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
-  INNO_ENGINE_REF: "d390e577cf858753fbbb62749fc35336094e7e43"
+  INNO_ENGINE_REF: "29b6fec483aceb6db400eb7d9fa844227b290d56"
 
 jobs:
   windows-gpu:
     if: github.event_name != 'workflow_dispatch' || inputs.native_product_acceptance
-    name: Windows x64 / ${{ matrix.backend }}
+    name: Windows x64 / d3d11
     runs-on: [self-hosted, Windows, X64, gpu]
     timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        backend: [d3d11, d3d12, vulkan]
 
     steps:
       - name: Checkout Rendering2D
@@ -74,14 +70,14 @@ jobs:
         run: >-
           ./Tools/Validate-Rendering2D.ps1
           -EngineRoot ../InnoEngine
-          -Backend ${{ matrix.backend }}
+          -Backend d3d11
           -SmokeFrames 3000
 
       - name: Upload GPU validation log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: rendering2d-windows-${{ matrix.backend }}
+          name: rendering2d-windows-d3d11
           path: Rendering2D/Logs/**
           if-no-files-found: warn
 

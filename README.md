@@ -43,7 +43,7 @@ In the File Browser, choose **Create → Rendering 2D** to create a native asset
   Atlas move/resize handles, a graphical Tile Palette, and particle curve/gradient editors
 - Deterministic MaxRects atlas composition with trim, rotation, extrusion, and named multi-page texture artifacts
 - Plugin-owned project settings and native asset importers
-- Native Metal, D3D11, D3D12, and Vulkan smoke validation plus a self-hosted GPU CI matrix
+- Self-hosted Editor smoke tests on Direct3D 11 (Windows x64) and Metal (macOS arm64)
 
 Physics, navigation, audio, skeletal animation, SpriteShape, and Aseprite/PSD importing remain
 separate product lines. The engine's text service and the embedded Canvas module own UI fonts, layout, and glyphs;
@@ -90,28 +90,26 @@ On macOS arm64, build the Editor and run the project through a finite Metal smok
 ./Tools/Validate-Rendering2D.sh ../InnoEngine 600
 ```
 
-On a Windows x64 machine with a physical GPU and the requested driver installed, run one backend at a time:
+On Windows x64, the Avalonia Editor requires a physical GPU with a Direct3D 11 driver.
 
 ```powershell
 ./Tools/Validate-Rendering2D.ps1 `
   -EngineRoot ../InnoEngine `
-  -Backend d3d12 `
+  -Backend d3d11 `
   -SmokeFrames 600
 ```
 
-Valid Windows backend values are `d3d11`, `d3d12`, and `vulkan`. The scripts build the matching Editor,
-run the ordinary plugin project for a fixed frame count, reject software renderers and fatal import/backend/
-teardown diagnostics, explicitly generate IDE projects through the formal `scripts --ide` command, and build
-Editor scripts with warnings as errors. They do not inject a hidden
-scene, mutate authored assets, or activate production-side acceptance branches. The checked-in GPU workflow uses
-self-hosted runners carrying the `gpu` label; a generic hosted VM is not accepted as hardware evidence.
+The scripts build the matching Editor and run the plugin project for a fixed frame count.
+They confirm the renderer and frame count, check for asset, backend and shutdown errors, then run
+`scripts --ide` and build the generated Editor scripts with warnings as errors. The Windows check also
+rejects software renderers. The workflow uses self-hosted runners with the `gpu` label.
 
 The Windows script accepts `-Configuration Debug|Release`, `-ArtifactsPath`, and `-TaskArtifactsPath`
 for an explicit SDK output owner. Both the build and `TargetPath` evaluation use the same selection.
 For example, keep build outputs on another volume with:
 
 ```powershell
-./Tools/Validate-Rendering2D.ps1 -EngineRoot ../InnoEngine -Backend d3d12 `
+./Tools/Validate-Rendering2D.ps1 -EngineRoot ../InnoEngine -Backend d3d11 `
   -Configuration Release -ArtifactsPath D:/InnoAcceptance/Editor `
   -TaskArtifactsPath D:/InnoAcceptance/Tasks
 ```
@@ -202,7 +200,7 @@ For the full feature contract, authoring APIs, camera composition rules, custom 
 
 ## Authoring tests
 
-The GPU workflow targets InnoEngine commit `d390e577cf858753fbbb62749fc35336094e7e43`.
+The GPU workflow targets InnoEngine commit `29b6fec483aceb6db400eb7d9fa844227b290d56`.
 The animator lifecycle test opens its scene through `World.LoadNewScene` inside an active
 `SceneWorld` scope and binds its asset lookup through an `AssetExecutionContext` instance.
 The native draft test replaces the active editor and checks that unsaved edits and the saved baseline remain available.
