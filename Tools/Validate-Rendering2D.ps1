@@ -4,7 +4,7 @@ param(
     [string]$EngineRoot,
 
     [ValidateSet("d3d11", "d3d12", "vulkan")]
-    [string]$Backend = "d3d12",
+    [string]$Backend = "d3d11",
 
     [ValidateRange(300, 10000)]
     [int]$SmokeFrames = 3000,
