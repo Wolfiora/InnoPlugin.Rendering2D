@@ -10,23 +10,18 @@ namespace Inno.Plugin.Rendering2D;
 /// <summary>
 /// Presents 2D behavior snapshots while the editor owns component identity, validation and history.
 /// </summary>
+[ElementEditor(typeof(SpriteRenderer2D))]
+[ElementEditor(typeof(SpriteAnimator2D))]
+[ElementEditor(typeof(TilemapRenderer2D))]
+[ElementEditor(typeof(SortingGroup2D))]
+[ElementEditor(typeof(Camera2D))]
+[ElementEditor(typeof(Light2D))]
+[ElementEditor(typeof(SpriteMask2D))]
+[ElementEditor(typeof(ShadowCaster2D))]
+[ElementEditor(typeof(ParticleSystem2D))]
 public sealed class Rendering2DComponentInspectionDrawer : IElementEditor
 {
     private readonly Dictionary<Guid, Dictionary<string, string>> m_views = [];
-
-    /// <inheritdoc/>
-    public IReadOnlyList<Type> elementTypes { get; } =
-    [
-        typeof(SpriteRenderer2D),
-        typeof(SpriteAnimator2D),
-        typeof(TilemapRenderer2D),
-        typeof(SortingGroup2D),
-        typeof(Camera2D),
-        typeof(Light2D),
-        typeof(SpriteMask2D),
-        typeof(ShadowCaster2D),
-        typeof(ParticleSystem2D)
-    ];
 
     /// <inheritdoc/>
     public AssetEditorPage Edit(
