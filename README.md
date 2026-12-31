@@ -200,7 +200,7 @@ For the full feature contract, authoring APIs, camera composition rules, custom 
 
 ## Authoring tests
 
-The GPU workflow targets InnoEngine commit `6b10ccfa993e5997c1cb62032f0fa1a4ab657edb`.
+The GPU workflow targets InnoEngine commit `7fd0d1056cf34dbef119460d3616ed874010bd08`.
 The animator lifecycle test opens its scene through `World.LoadNewScene` inside an active
 `SceneWorld` scope and binds its asset lookup through an `AssetExecutionContext` instance.
 The native draft test replaces the active editor and checks that unsaved edits and the saved baseline remain available.
