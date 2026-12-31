@@ -17,24 +17,27 @@ public sealed class AnimationClip2DDrawer : EditorPropertyDrawer
         InspectorProperty property
     ) {
         InspectorProperty library = ui.Property(nameof(SpriteAnimator2D.animation));
-        if (!library.canRead || library.Get<SpriteAnimation2DAsset>() is not { isMissing: false } animation)
+        SpriteAnimationClip2D[] clips = library.canRead && library.Get<SpriteAnimation2DAsset>() is { isMissing: false } animation
+                                         ? animation.clips
+                                         : [];
+        string current = property.Get<string>();
+        int index = string.IsNullOrEmpty(current) ? 0 : Array.FindIndex(clips, clip => clip.id == current) + 1;
+        if (index == 0 && !string.IsNullOrEmpty(current))
         {
-            ui.Label("Assign an animation library to select a clip.");
-            return;
+            ui.Label("Missing clip · " + current);
+            index = -1;
         }
-        SpriteAnimationClip2D[] clips = animation.clips;
-        if (clips.Length == 0)
+        else if (clips.Length == 0)
         {
-            ui.Label("The animation library is empty. Open it to create a clip.");
-            return;
+            ui.Label("Assign an animation library with at least one clip to select it.");
         }
 
-        string current = property.Get<string>();
-        int index = Array.FindIndex(clips, clip => clip.id == current);
-        string[] names = clips.Select(clip => string.IsNullOrWhiteSpace(clip.name) ? "Unnamed clip" : clip.name).ToArray();
+        string[] names = clips.Select(clip => string.IsNullOrWhiteSpace(clip.name) ? "Unnamed clip" : clip.name)
+            .Prepend("None")
+            .ToArray();
         if (ui.Choice(property.label, ref index, names))
         {
-            property.Set(clips[index].id);
+            property.Set(index == 0 ? string.Empty : clips[index - 1].id);
         }
     }
 }
