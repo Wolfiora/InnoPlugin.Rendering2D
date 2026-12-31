@@ -33,7 +33,7 @@ permissions:
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
-  INNO_ENGINE_REF: "4aeaedaff98f9e0a68fe343e80e8e5ad015c222c"
+  INNO_ENGINE_REF: "6b10ccfa993e5997c1cb62032f0fa1a4ab657edb"
 
 jobs:
   windows-gpu:
