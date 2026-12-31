@@ -26,8 +26,8 @@ public sealed class CanvasShaderTemplate : ShaderGraphTemplate
         SerializationContext context
     ) {
         ArgumentNullException.ThrowIfNull(serialization);
-        ShaderFunctionAsset vertex = AssetsApi.Load<ShaderFunctionAsset>(AssetPath.Project(VERTEX_PATH).WithCallerSource());
-        ShaderFunctionAsset fragment = AssetsApi.Load<ShaderFunctionAsset>(AssetPath.Project(FRAGMENT_PATH).WithCallerSource());
+        ShaderFunctionAsset vertex = AssetsApi.Load<ShaderFunctionAsset>(AssetPath.Source(VERTEX_PATH));
+        ShaderFunctionAsset fragment = AssetsApi.Load<ShaderFunctionAsset>(AssetPath.Source(FRAGMENT_PATH));
         return Create(vertex, fragment, serialization, context);
     }
 

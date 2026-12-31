@@ -26,9 +26,9 @@ public sealed class SpriteShaderTemplate : ShaderGraphTemplate
         SerializationContext context
     )
         => Create(
-            Assets.Load<ShaderAsset>(AssetPath.Project(vertexNodePath).WithCallerSource()),
-            Assets.Load<ShaderAsset>(AssetPath.Project(textureNodePath).WithCallerSource()),
-            Assets.Load<ShaderAsset>(AssetPath.Project(surfaceNodePath).WithCallerSource()),
+            Assets.Load<ShaderAsset>(AssetPath.Source(vertexNodePath)),
+            Assets.Load<ShaderAsset>(AssetPath.Source(textureNodePath)),
+            Assets.Load<ShaderAsset>(AssetPath.Source(surfaceNodePath)),
             serialization,
             context);
 

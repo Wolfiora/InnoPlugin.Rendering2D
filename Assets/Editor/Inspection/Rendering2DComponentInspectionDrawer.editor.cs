@@ -94,7 +94,13 @@ public sealed class Rendering2DComponentInspectionDrawer : IElementEditor
         Rendering2DForm form,
         SpriteRenderer2D sprite
     ) {
-        form.Property("Sprite", sprite.sprite, value => sprite.sprite = value);
+        SpriteReference2D source = sprite.sprite;
+        if (form.Sprite("Sprite", ref source))
+        {
+            sprite.sprite = source;
+            form.changed = true;
+        }
+
         form.Property("Primitive", sprite.primitive, value => sprite.primitive = value);
         form.Property("Draw Mode", sprite.drawMode, value => sprite.drawMode = value);
         form.Property("Size", sprite.size, value => sprite.size = value);
