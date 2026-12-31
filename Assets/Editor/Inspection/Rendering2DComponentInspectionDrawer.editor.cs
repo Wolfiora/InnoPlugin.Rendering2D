@@ -243,7 +243,7 @@ public sealed class Rendering2DComponentInspectionDrawer : IElementEditor
             camera.viewport = new Rect(x, y, width, height);
             form.changed = true;
         }
-        form.Unsigned("Culling Mask", camera.cullingMask.value, value => camera.cullingMask = new GameLayerMask(value));
+        form.Property(nameof(Camera2D.cullingMask));
         form.Property("Priority", camera.priority, value => camera.priority = value);
         form.Property("Pixel Perfect", camera.pixelPerfect, value => camera.pixelPerfect = value);
         if (camera.pixelPerfect)
@@ -290,6 +290,6 @@ public sealed class Rendering2DComponentInspectionDrawer : IElementEditor
         }
         form.Heading("Filtering");
         form.Property("Normal Intensity", light.normalIntensity, value => light.normalIntensity = value, 0);
-        form.Unsigned("Culling Mask", light.cullingMask.value, value => light.cullingMask = new GameLayerMask(value));
+        form.Property(nameof(Light2D.cullingMask));
     }
 }

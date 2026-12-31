@@ -19,6 +19,8 @@ internal sealed partial class Rendering2DForm(AssetEditorFrame frame)
     internal bool playing { get; set; }
     internal string? gesture { get; set; }
 
+    internal void Property(string name) => items.Add(frame.Property(name));
+
     internal void Heading(string label)
     {
         m_section = label;
