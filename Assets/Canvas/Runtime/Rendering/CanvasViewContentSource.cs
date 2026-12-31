@@ -192,7 +192,7 @@ public sealed class CanvasViewContentSource : IViewContentSource, IViewContentFr
             m_states.Remove(id);
         }
         MaterialAsset? material = AssetsApi.Load<MaterialAsset>(
-            ProjectAssetPath.Project(CanvasIDs.DEFAULT_MATERIAL_PATH).WithCallerSource()
+            ProjectAssetPath.Source(CanvasIDs.DEFAULT_MATERIAL_PATH)
         );
         if (material is null || material.isMissing)
         {

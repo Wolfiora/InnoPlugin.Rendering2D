@@ -223,7 +223,7 @@ public sealed class SpriteRenderer2D : GameBehavior
     /// Assigns the default material when added or reset. Authoring can construct defaults without an asset scope.
     /// </summary>
     protected override void Reset()
-        => material = Assets.Load<MaterialAsset>(AssetPath.Project(Rendering2DIds.defaultSpriteMaterialPath).WithCallerSource());
+        => material = Assets.Load<MaterialAsset>(AssetPath.Source(Rendering2DIds.defaultSpriteMaterialPath));
 
     internal Rect GetBounds(
         Vector2 pixels,

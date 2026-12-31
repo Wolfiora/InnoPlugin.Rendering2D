@@ -60,7 +60,7 @@ public sealed class Rendering2DProjectSettingsEditor : IElementEditor
         form.Hint("Use the bundled default, or enter a 2D Pipeline source path.");
         _ = form.Text("Pipeline Source", ref m_pipelinePath);
         IReadOnlyList<AssetEditorChoice> choices = frame.Choices<RenderPipelineAsset>();
-        string bundled = AssetPath.Project("Pipelines/Default2D.irenderpipeline").WithCallerSource().ToString();
+        string bundled = AssetPath.Source("Pipelines/Default2D.irenderpipeline").ToString();
         bool changed = Assign("assign", "Assign Pipeline", m_pipelinePath);
         changed |= Assign("default", "Use Plugin Default Pipeline", bundled);
         if (m_pipelineError.Length != 0)
