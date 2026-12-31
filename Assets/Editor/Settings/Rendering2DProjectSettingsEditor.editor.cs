@@ -16,7 +16,6 @@ public sealed class Rendering2DProjectSettingsEditor : IElementEditor
     private const string RENDERER = "Project/Rendering/2D/Renderer";
     private const string SORTING_LAYERS = "Project/Rendering/2D/Sorting Layers";
     private Guid m_draft;
-    private string m_pipelinePath = string.Empty;
     private string m_pipelineError = string.Empty;
     private string m_layerError = string.Empty;
     private string m_newName = "Layer";
@@ -34,94 +33,65 @@ public sealed class Rendering2DProjectSettingsEditor : IElementEditor
         if (m_draft != frame.assetID)
         {
             m_draft = frame.assetID;
-            m_pipelinePath = setting.pipeline?.assetPath.ToString() ?? string.Empty;
             m_pipelineError = string.Empty;
             m_layerError = string.Empty;
             m_newName = "Layer";
             m_newOrder = 0;
         }
-        var form = new Rendering2DForm(frame);
+        var ui = new InspectorContext(frame);
         bool changed = frame.section switch
         {
-            RENDERER => Renderer(frame, form, setting),
-            SORTING_LAYERS => SortingLayers(form, setting),
+            RENDERER => Renderer(frame, ui, setting),
+            SORTING_LAYERS => SortingLayers(ui, setting),
             _ => throw new InvalidOperationException("Unknown 2D settings section.")
         };
-        return new AssetEditorPage(form.items.ToArray(), changed ? frame.EncodeElement(setting) : null);
+        return ui.Complete(changed ? frame.EncodeElement(setting) : null);
     }
 
     private bool Renderer(
         AssetEditorFrame frame,
-        Rendering2DForm form,
+        InspectorContext ui,
         Rendering2DProjectSettings setting
     ) {
-        form.Hint("Configure project-wide 2D rendering pipeline and batching limits.");
-        form.Hint("Pipeline: " + (setting.pipeline?.name ?? "Not configured"));
-        form.Hint("Use the bundled default, or enter a 2D Pipeline source path.");
-        _ = form.Text("Pipeline Source", ref m_pipelinePath);
-        IReadOnlyList<AssetEditorChoice> choices = frame.Choices<RenderPipelineAsset>();
-        string bundled = AssetPath.Source("Pipelines/Default2D.irenderpipeline").ToString();
-        bool changed = Assign("assign", "Assign Pipeline", m_pipelinePath);
-        changed |= Assign("default", "Use Plugin Default Pipeline", bundled);
-        if (m_pipelineError.Length != 0)
+        ui.Label("Configure project-wide 2D rendering pipeline and batching limits.");
+        InspectorProperty pipeline = ui.Property(nameof(setting.pipeline), "Pipeline");
+        RenderPipelineAsset? candidate = pipeline.Get<RenderPipelineAsset?>();
+        bool requested = ui.Asset(pipeline.label, ref candidate);
+        if (ui.Button("Use Plugin Default Pipeline"))
         {
-            form.Hint(m_pipelineError);
+            string bundled = AssetPath.Source("Pipelines/Default2D.irenderpipeline").ToString();
+            AssetEditorChoice? choice = frame.Choices<RenderPipelineAsset>().FirstOrDefault(item => item.path == bundled);
+            candidate = choice is null ? null : frame.Find<RenderPipelineAsset>(choice.id);
+            requested = true;
         }
-        float scale = setting.defaultPixelsPerUnit;
-        if (form.Float("Default Pixels Per Unit", ref scale, 0.001f))
+        if (requested)
         {
-            setting.defaultPixelsPerUnit = scale;
-            changed = true;
-        }
-        int frameLimit = setting.maximumQuadsPerFrame;
-        if (form.Integer("Maximum Quads Per Frame", ref frameLimit, 1))
-        {
-            setting.maximumQuadsPerFrame = frameLimit;
-            changed = true;
-        }
-        int batchLimit = setting.maximumQuadsPerBatch;
-        if (form.Integer("Maximum Quads Per Batch", ref batchLimit, 1))
-        {
-            setting.maximumQuadsPerBatch = batchLimit;
-            changed = true;
-        }
-        int tileLimit = setting.maximumTiledSpriteQuads;
-        if (form.Integer("Maximum Tiled Sprite Quads", ref tileLimit, 1))
-        {
-            setting.maximumTiledSpriteQuads = tileLimit;
-            changed = true;
-        }
-        return changed;
-
-        bool Assign(
-            string id,
-            string label,
-            string path
-        ) {
-            AssetEditorChoice? choice = choices.FirstOrDefault(item => string.Equals(item.path, path, StringComparison.Ordinal));
-            form.items.Add(new AssetEditorItem(id, "button", label, assetID: choice?.id ?? Guid.Empty));
-            if (form.input.control != id || form.input.value != "click")
-            {
-                return false;
-            }
-            RenderPipelineAsset? candidate = choice is null ? null : frame.Find<RenderPipelineAsset>(choice.id);
             if (candidate is null || candidate.pipelineTypeId != Rendering2DIds.pipeline)
             {
                 m_pipelineError = "Choose a valid 2D Pipeline source.";
-                return false;
             }
-            setting.pipeline = candidate;
-            m_pipelinePath = candidate.assetPath.ToString();
-            m_pipelineError = string.Empty;
-            return true;
+            else
+            {
+                pipeline.Set(candidate);
+                m_pipelineError = string.Empty;
+            }
         }
+        if (m_pipelineError.Length != 0)
+        {
+            ui.Label(m_pipelineError);
+        }
+        ui.Edit(ui.Property(nameof(setting.defaultPixelsPerUnit), "Default Pixels Per Unit"), minimum: 0.001);
+        ui.Edit(ui.Property(nameof(setting.maximumQuadsPerFrame), "Maximum Quads Per Frame"), minimum: 1);
+        ui.Edit(ui.Property(nameof(setting.maximumQuadsPerBatch), "Maximum Quads Per Batch"), minimum: 1);
+        ui.Edit(ui.Property(nameof(setting.maximumTiledSpriteQuads), "Maximum Tiled Sprite Quads"), minimum: 1);
+        return ui.changed;
     }
 
     private bool SortingLayers(
-        Rendering2DForm form,
+        InspectorContext ui,
         Rendering2DProjectSettings setting
     ) {
-        form.Hint("Configure sorting-layer names and order. IDs are generated automatically as projectId.name.");
+        ui.Label("Configure sorting-layer names and order. IDs are generated automatically as projectId.name.");
         var layers = new List<SortingLayer2DDefinition>(setting.sortingLayers);
         bool changed = false;
         try
@@ -129,25 +99,25 @@ public sealed class Rendering2DProjectSettingsEditor : IElementEditor
             for (int index = 0; index < layers.Count; index++)
             {
                 SortingLayer2DDefinition layer = layers[index];
-                form.Heading(layer.name);
+                ui.Heading(layer.name);
                 string name = layer.name;
                 int order = layer.order;
-                bool edited = form.Text("Name", ref name);
-                edited |= form.Integer("Order", ref order);
+                bool edited = ui.Text("Name", ref name);
+                edited |= ui.Integer("Order", ref order);
                 if (edited)
                 {
                     layers[index] = layer.With(name, order);
                     changed = true;
                 }
-                if (index > 0 && form.Button("Remove"))
+                if (index > 0 && ui.Button("Remove", id: ui.NextID("Remove")))
                 {
                     layers.RemoveAt(index--);
                     changed = true;
                 }
             }
-            _ = form.Text("New Name", ref m_newName);
-            _ = form.Integer("New Order", ref m_newOrder);
-            if (form.Button("Add Sorting Layer"))
+            _ = ui.Text("New Name", ref m_newName);
+            _ = ui.Integer("New Order", ref m_newOrder);
+            if (ui.Button("Add Sorting Layer"))
             {
                 layers.Add(new SortingLayer2DDefinition(m_newName, m_newOrder));
                 changed = true;
@@ -165,7 +135,7 @@ public sealed class Rendering2DProjectSettingsEditor : IElementEditor
         }
         if (m_layerError.Length != 0)
         {
-            form.Hint(m_layerError);
+            ui.Label(m_layerError);
         }
         return changed;
     }

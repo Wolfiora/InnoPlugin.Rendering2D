@@ -35,6 +35,7 @@ public sealed class ShadowCaster2D : GameBehavior
     /// </summary>
     [SerializableProperty]
     [Header("Light Styles", "The four low bits select which Light2D blend styles this caster can occlude.")]
+    [Range(0, 15)]
     public byte lightBlendStyles
     {
         get;

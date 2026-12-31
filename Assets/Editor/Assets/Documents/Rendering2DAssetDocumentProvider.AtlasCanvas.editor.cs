@@ -20,17 +20,17 @@ public sealed partial class Rendering2DAssetDocumentProvider
             {
                 return false;
             }
-            form.Heading("Selected Source");
+            ui.Heading("Selected Source");
             m_sourceIndex = Math.Clamp(m_sourceIndex, 0, m_sources.Length - 1);
             ref SpriteAtlasSource2D source = ref m_sources[m_sourceIndex];
             string name = source.name ?? string.Empty;
             TextureAsset? color = source.texture;
             TextureAsset? normal = source.normalMap;
             TextureAsset? emission = source.emissionMap;
-            bool changed = form.Text("Name", ref name);
-            changed |= form.Asset("Color Texture", ref color);
-            changed |= form.Asset("Normal Map", ref normal);
-            changed |= form.Asset("Emission Map", ref emission);
+            bool changed = ui.Text("Name", ref name);
+            changed |= ui.Asset("Color Texture", ref color);
+            changed |= ui.Asset("Normal Map", ref normal);
+            changed |= ui.Asset("Emission Map", ref emission);
             if (changed)
             {
                 source.name = name;
@@ -52,11 +52,11 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 return false;
             }
 
-            form.Heading("Source Canvas");
-            form.Hint("Select a sprite, drag its body to move it, or drag its lower-right corner to resize it.");
-            float scale = MathF.Min(form.width / texture.width, 320f / texture.height);
-            form.Canvas(texture.height * scale);
-            form.items.Add(
+            ui.Heading("Source Canvas");
+            ui.Label("Select a sprite, drag its body to move it, or drag its lower-right corner to resize it.");
+            float scale = MathF.Min(ui.width / texture.width, 320f / texture.height);
+            ui.Add(new AssetEditorItem(ui.NextID("canvas"), "canvas", string.Empty, bounds: [ui.width, texture.height * scale]));
+            ui.Add(
                 new AssetEditorItem(
                     string.Empty,
                     "image",
@@ -75,10 +75,10 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 }
                 string move = "move/" + slice.id.value;
                 string resize = "resize/" + slice.id.value;
-                bool resizing = form.input.control == resize;
-                if (resizing || form.input.control == move)
+                bool resizing = ui.input.control == resize;
+                if (resizing || ui.input.control == move)
                 {
-                    if (form.input.value == "press")
+                    if (ui.input.value == "press")
                     {
                         m_selectedSlice = index;
                         m_dragRect = slice.pixelRect;
@@ -87,8 +87,8 @@ public sealed partial class Rendering2DAssetDocumentProvider
                     }
                     else if (m_drag is not null && m_selectedSlice == index)
                     {
-                        float dx = MathF.Round(form.input.x / m_dragScale);
-                        float dy = MathF.Round(form.input.y / m_dragScale);
+                        float dx = MathF.Round(ui.input.x / m_dragScale);
+                        float dy = MathF.Round(ui.input.y / m_dragScale);
                         float x = Math.Clamp(m_dragRect.x, 0, texture.width - 1);
                         float y = Math.Clamp(m_dragRect.y, 0, texture.height - 1);
                         float w = Math.Clamp(m_dragRect.width, 1, texture.width);
@@ -98,8 +98,8 @@ public sealed partial class Rendering2DAssetDocumentProvider
                             : new Rect(Math.Clamp(x + dx, 0, texture.width - w), Math.Clamp(y + dy, 0, texture.height - h), w, h);
                         m_slices[index] = slice;
                         changed = true;
-                        form.gesture = m_drag;
-                        if (form.input.value == "release")
+                        m_editGesture = m_drag;
+                        if (ui.input.value == "release")
                         {
                             m_drag = null;
                         }
@@ -111,12 +111,12 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 float grip = Math.Clamp(Math.Min(body[2], body[3]) * 0.3f, 2, 10);
                 float[] corner = [body[0] + body[2] - grip, body[1] + body[3] - grip, grip, grip];
                 string color = m_selectedSlice == index ? "#FFAD37" : "#B0BEC5";
-                form.items.Add(new AssetEditorItem(string.Empty, "rect", string.Empty, color, body));
-                form.items.Add(new AssetEditorItem(string.Empty, "fill", string.Empty, color, corner));
-                form.items.Add(new AssetEditorItem(move, "hit", string.Empty, bounds: body));
-                form.items.Add(new AssetEditorItem(resize, "hit", string.Empty, bounds: corner));
+                ui.Add(new AssetEditorItem(string.Empty, "rect", string.Empty, color, body));
+                ui.Add(new AssetEditorItem(string.Empty, "fill", string.Empty, color, corner));
+                ui.Add(new AssetEditorItem(move, "hit", string.Empty, bounds: body));
+                ui.Add(new AssetEditorItem(resize, "hit", string.Empty, bounds: corner));
             }
-            form.EndCanvas();
+            ui.Add(new AssetEditorItem(ui.NextID("end"), "end", string.Empty));
             return changed;
         }
     }

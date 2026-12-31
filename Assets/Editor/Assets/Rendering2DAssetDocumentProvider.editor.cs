@@ -218,9 +218,12 @@ public sealed partial class Rendering2DAssetDocumentProvider : IAssetCommandProv
 
     private abstract class Draft
     {
-        private readonly Dictionary<string, string> m_choices = new(StringComparer.Ordinal);
+        protected readonly SpriteReference2DDrawer m_sprites = new();
+        protected bool m_changed;
+        protected bool m_previewPlaying;
+        protected string? m_editGesture;
 
-        protected Rendering2DForm form { get; private set; } = null!;
+        protected InspectorContext ui { get; private set; } = null!;
 
         protected abstract AssetObject Build(AssetObject source);
 
@@ -228,21 +231,24 @@ public sealed partial class Rendering2DAssetDocumentProvider : IAssetCommandProv
 
         internal AssetEditorPage Present(AssetEditorFrame frame)
         {
-            form = new Rendering2DForm(frame) { choices = m_choices };
+            ui = new InspectorContext(frame);
+            m_changed = false;
+            m_previewPlaying = false;
+            m_editGesture = null;
             try
             {
                 AssetObject candidate = Build(frame.asset);
                 byte[]? replacement = null;
-                if (!frame.readOnly && frame.input.control.Length != 0 && form.changed)
+                if (!frame.readOnly && frame.input.control.Length != 0 && (m_changed || ui.changed))
                 {
                     replacement = frame.Encode(candidate);
                 }
-                return new AssetEditorPage(form.items.ToArray(), replacement, form.playing, form.gesture);
+                return ui.Complete(replacement, m_previewPlaying, m_editGesture);
             }
             finally
             {
                 Release();
-                form = null!;
+                ui = null!;
             }
         }
     }

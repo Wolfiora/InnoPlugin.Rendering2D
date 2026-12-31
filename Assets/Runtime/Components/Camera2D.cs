@@ -38,7 +38,7 @@ public sealed class Camera2D : GameBehavior
     /// Gets or sets whether this camera starts or extends a composited camera stack.
     /// </summary>
     [SerializableProperty]
-    [Header("Composition", "Base cameras start a stack; Overlay cameras extend the matching stack.")]
+    [Header("Camera Stack", "Base cameras start a stack; Overlay cameras extend the matching stack.")]
     [Tooltip("Base starts a camera stack. Overlay preserves and extends a base camera with the same Stack ID.")]
     public CameraComposition2D composition
     {
