@@ -74,11 +74,6 @@ internal sealed partial class Rendering2DForm
                 }
             }
         }
-        if ((value.isAssigned || value.atlas is not null || value.regionId.isValid) && Button("Clear " + label))
-        {
-            value = default;
-            return true;
-        }
         if (value.atlas is { isMissing: true } || value.texture is { isMissing: true })
         {
             Hint("The sprite source is missing. Its reference is preserved until replaced or cleared.");
