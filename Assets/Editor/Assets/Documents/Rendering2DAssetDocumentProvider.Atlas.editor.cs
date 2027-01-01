@@ -12,6 +12,7 @@ public sealed partial class Rendering2DAssetDocumentProvider
 {
     private sealed partial class AtlasDraft : Draft
     {
+        private readonly Polygon2DDrawer m_polygon = new();
         private readonly List<SpriteAtlasSlice2D> m_slices = [];
         private SpriteAtlasPackingSettings2D m_packing;
         private SpriteAtlasSource2D[] m_sources = [];
@@ -33,8 +34,8 @@ public sealed partial class Rendering2DAssetDocumentProvider
             m_packing = asset.packing;
             m_sources = asset.sources.ToArray();
             m_slices.AddRange(asset.slices.Select(CloneSlice));
-            form.changed = Draw(asset) | DrawSource();
-            if (form.changed)
+            m_changed = Draw(asset) | DrawSource();
+            if (m_changed)
             {
                 asset.packing = m_packing;
                 asset.sources = m_sources;
@@ -51,19 +52,19 @@ public sealed partial class Rendering2DAssetDocumentProvider
 
         private bool Draw(SpriteAtlas2DAsset asset)
         {
-            form.Heading("Packing");
+            ui.Heading("Packing");
             int maximumWidth = m_packing.maximumWidth;
             int maximumHeight = m_packing.maximumHeight;
             int padding = m_packing.padding;
             int extrude = m_packing.extrude;
             bool allowRotation = m_packing.allowRotation;
             bool trimTransparent = m_packing.trimTransparent;
-            bool changed = form.Integer("Maximum Width", ref maximumWidth, 1);
-            changed |= form.Integer("Maximum Height", ref maximumHeight, 1);
-            changed |= form.Integer("Padding", ref padding, 0);
-            changed |= form.Integer("Extrude", ref extrude, 0);
-            changed |= form.Toggle("Allow Rotation", ref allowRotation);
-            changed |= form.Toggle("Trim Transparent", ref trimTransparent);
+            bool changed = ui.Integer("Maximum Width", ref maximumWidth, 1);
+            changed |= ui.Integer("Maximum Height", ref maximumHeight, 1);
+            changed |= ui.Integer("Padding", ref padding, 0);
+            changed |= ui.Integer("Extrude", ref extrude, 0);
+            changed |= ui.Toggle("Allow Rotation", ref allowRotation);
+            changed |= ui.Toggle("Trim Transparent", ref trimTransparent);
             if (changed)
             {
                 m_packing.maximumWidth = maximumWidth;
@@ -74,8 +75,8 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 m_packing.trimTransparent = trimTransparent;
             }
 
-            form.Heading("Sources");
-            if (form.Button("Add Texture Source"))
+            ui.Heading("Sources");
+            if (ui.Button("Add Texture Source"))
             {
                 m_sources =
                 [
@@ -89,7 +90,7 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 changed = true;
             }
 
-            form.Hint(
+            ui.Label(
                 $"Sources: {m_sources.Length}   Slices: {m_slices.Count}   Pages: {asset.pages.Length}   Regions: {asset.regions.Length}"
             );
             if (m_sources.Length > 0)
@@ -99,14 +100,14 @@ public sealed partial class Rendering2DAssetDocumentProvider
                     ? item.name + " (missing)"
                     : $"{item.name} ({item.texture.width} x {item.texture.height})"
                 )).ToArray();
-                form.Index("Source", ref m_sourceIndex, names);
+                ui.Choice("Source", ref m_sourceIndex, names);
             }
 
             if (m_sources.Length > 0)
             {
                 m_sourceIndex = Math.Clamp(m_sourceIndex, 0, m_sources.Length - 1);
                 int sliceCount = m_slices.Count(slice => slice.sourceIndex == m_sourceIndex);
-                if (form.Button($"Remove Source ({sliceCount} sprites)"))
+                if (ui.Button($"Remove Source ({sliceCount} sprites)"))
                 {
                     int removed = m_sourceIndex;
                     m_sources = m_sources.Where((
@@ -129,41 +130,41 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 }
             }
 
-            form.Heading("Slicing");
-            _ = form.Integer("Grid Width", ref m_gridWidth);
-            _ = form.Integer("Grid Height", ref m_gridHeight);
-            if (form.Button("Slice Grid"))
+            ui.Heading("Slicing");
+            _ = ui.Integer("Grid Width", ref m_gridWidth);
+            _ = ui.Integer("Grid Height", ref m_gridHeight);
+            if (ui.Button("Slice Grid"))
             {
                 changed |= SliceGrid();
             }
-            if (form.Button("Whole Source"))
+            if (ui.Button("Whole Source"))
             {
                 changed |= AddWholeSource();
             }
-            _ = form.Integer("Rect X", ref m_rectX);
-            _ = form.Integer("Rect Y", ref m_rectY);
-            _ = form.Integer("Rect Width", ref m_rectWidth);
-            _ = form.Integer("Rect Height", ref m_rectHeight);
-            _ = form.Float("Pivot X", ref m_pivotX, 0f, 1f);
-            _ = form.Float("Pivot Y", ref m_pivotY, 0f, 1f);
-            if (form.Button("Add Manual Slice"))
+            _ = ui.Integer("Rect X", ref m_rectX);
+            _ = ui.Integer("Rect Y", ref m_rectY);
+            _ = ui.Integer("Rect Width", ref m_rectWidth);
+            _ = ui.Integer("Rect Height", ref m_rectHeight);
+            _ = ui.Float("Pivot X", ref m_pivotX, 0f, 1f);
+            _ = ui.Float("Pivot Y", ref m_pivotY, 0f, 1f);
+            if (ui.Button("Add Manual Slice"))
             {
                 changed |= AddManualSlice();
             }
-            if (form.Button("Packing Preview"))
+            if (ui.Button("Packing Preview"))
             {
                 BuildPackingPreview();
             }
             if (!string.IsNullOrWhiteSpace(m_packingStatus))
             {
-                form.Hint(m_packingStatus);
+                ui.Label(m_packingStatus);
             }
             changed |= DrawSourceCanvas();
-            form.Heading("Regions");
+            ui.Heading("Regions");
             m_selectedSlice = Math.Clamp(m_selectedSlice, 0, Math.Max(0, m_slices.Count - 1));
             if (m_slices.Count > 0)
             {
-                form.Index("Region", ref m_selectedSlice, m_slices.Select(slice => slice.name).ToArray());
+                ui.Choice("Region", ref m_selectedSlice, m_slices.Select(slice => slice.name).ToArray());
             }
 
             for (int sliceIndex = 0; sliceIndex < m_slices.Count; sliceIndex++)
@@ -184,17 +185,17 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 float borderBottom = slice.borderPixels.Y;
                 float borderRight = slice.borderPixels.Z;
                 float borderTop = slice.borderPixels.W;
-                bool sliceChanged = form.Text("Name", ref name);
-                sliceChanged |= form.Integer("X", ref x);
-                sliceChanged |= form.Integer("Y", ref y);
-                sliceChanged |= form.Integer("Width", ref width, 1);
-                sliceChanged |= form.Integer("Height", ref height, 1);
-                sliceChanged |= form.Float("Pivot X", ref pivotX, 0f, 1f);
-                sliceChanged |= form.Float("Pivot Y", ref pivotY, 0f, 1f);
-                sliceChanged |= form.Float("Border Left", ref borderLeft);
-                sliceChanged |= form.Float("Border Bottom", ref borderBottom);
-                sliceChanged |= form.Float("Border Right", ref borderRight);
-                sliceChanged |= form.Float("Border Top", ref borderTop);
+                bool sliceChanged = ui.Text("Name", ref name);
+                sliceChanged |= ui.Integer("X", ref x);
+                sliceChanged |= ui.Integer("Y", ref y);
+                sliceChanged |= ui.Integer("Width", ref width, 1);
+                sliceChanged |= ui.Integer("Height", ref height, 1);
+                sliceChanged |= ui.Float("Pivot X", ref pivotX, 0f, 1f);
+                sliceChanged |= ui.Float("Pivot Y", ref pivotY, 0f, 1f);
+                sliceChanged |= ui.Float("Border Left", ref borderLeft);
+                sliceChanged |= ui.Float("Border Bottom", ref borderBottom);
+                sliceChanged |= ui.Float("Border Right", ref borderRight);
+                sliceChanged |= ui.Float("Border Top", ref borderTop);
                 if (sliceChanged)
                 {
                     slice.name = name;
@@ -210,8 +211,8 @@ public sealed partial class Rendering2DAssetDocumentProvider
                     changed = true;
                 }
 
-                form.Hint($"Outline: {slice.outline?.Length ?? 0} points");
-                if (form.Button("Rectangle Outline"))
+                ui.Label($"Outline: {slice.outline?.Length ?? 0} points");
+                if (ui.Button("Rectangle Outline"))
                 {
                     slice.outline =
                     [
@@ -224,7 +225,7 @@ public sealed partial class Rendering2DAssetDocumentProvider
                     changed = true;
                 }
 
-                if (form.Button("Automatic Outline"))
+                if (ui.Button("Automatic Outline"))
                 {
                     slice.outline = [];
                     m_slices[sliceIndex] = slice;
@@ -232,7 +233,7 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 }
 
                 if (slice.outline is not { Length: >= 3 } && asset.TryGetRegion(slice.id, out SpriteRegion2D packed)
-                    && packed.outline is { Length: >= 3 } && form.Button("Edit Packed Outline")
+                    && packed.outline is { Length: >= 3 } && ui.Button("Edit Packed Outline")
                 ) {
                     slice.outline = packed.outline.ToArray();
                     m_slices[sliceIndex] = slice;
@@ -241,17 +242,18 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 if (slice.outline is { Length: >= 3 } points && (uint)slice.sourceIndex < (uint)m_sources.Length)
                 {
                     Guid image = m_sources[slice.sourceIndex].texture?.identity.persistentID ?? Guid.Empty;
-                    changed |= form.Polygon("outline/" + slice.id.value, points, true, image, slice.pixelRect);
+                    changed |= m_polygon.Edit(ui, "outline/" + slice.id.value, points, true, image, slice.pixelRect);
+                    m_editGesture = m_polygon.gesture;
                     int edge = Math.Clamp(m_outlineEdge, 0, points.Length - 1);
-                    _ = form.Integer("Vertex", ref edge, 0, points.Length - 1);
+                    _ = ui.Integer("Vertex", ref edge, 0, points.Length - 1);
                     m_outlineEdge = Math.Clamp(edge, 0, points.Length - 1);
-                    if (form.Button("Split Edge"))
+                    if (ui.Button("Split Edge"))
                     {
                         Vector2 middle = (points[m_outlineEdge] + points[(m_outlineEdge + 1) % points.Length]) * 0.5f;
                         slice.outline = [.. points.Take(m_outlineEdge + 1), middle, .. points.Skip(m_outlineEdge + 1)];
                         changed = true;
                     }
-                    if (points.Length > 3 && form.Button("Remove Vertex"))
+                    if (points.Length > 3 && ui.Button("Remove Vertex"))
                     {
                         slice.outline = [.. points.Take(m_outlineEdge), .. points.Skip(m_outlineEdge + 1)];
                         changed = true;
@@ -259,7 +261,7 @@ public sealed partial class Rendering2DAssetDocumentProvider
                     m_slices[sliceIndex] = slice;
                 }
 
-                if (form.Button("Remove Slice"))
+                if (ui.Button("Remove Slice"))
                 {
                     m_slices.RemoveAt(sliceIndex);
                     m_selectedSlice = Math.Max(0, m_selectedSlice - 1);
@@ -270,20 +272,20 @@ public sealed partial class Rendering2DAssetDocumentProvider
             if (asset.pages.Length > 0)
             {
                 SpriteAtlasPage2D page = asset.pages[0];
-                form.Hint($"Published page · {page.width} × {page.height}");
-                float scale = MathF.Min(form.width / page.width, 320f / page.height);
-                form.Canvas(page.height * scale);
-                form.items.Add(
+                ui.Label($"Published page · {page.width} × {page.height}");
+                float scale = MathF.Min(ui.width / page.width, 320f / page.height);
+                ui.Add(new AssetEditorItem(ui.NextID("canvas"), "canvas", string.Empty, bounds: [ui.width, page.height * scale]));
+                ui.Add(
                     new AssetEditorItem(
                         string.Empty,
                         "image",
                         string.Empty,
                         page.colorSourceOutputName,
                         [0, 0, page.width * scale, page.height * scale],
-                        assetID: form.assetID
+                        assetID: ui.frame.assetID
                     )
                 );
-                form.EndCanvas();
+                ui.Add(new AssetEditorItem(ui.NextID("end"), "end", string.Empty));
             }
 
             return changed;

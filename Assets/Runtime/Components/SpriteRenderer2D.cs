@@ -180,6 +180,7 @@ public sealed class SpriteRenderer2D : GameBehavior
     /// </summary>
     [SerializableProperty]
     [ShowIf(nameof(receiveLighting))]
+    [Range(0, 15)]
     public byte lightBlendStyles
     {
         get => m_lightBlendStyles;

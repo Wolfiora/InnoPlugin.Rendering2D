@@ -27,33 +27,33 @@ public sealed partial class Rendering2DAssetDocumentProvider
         {
             SpriteAnimation2DAsset asset = (SpriteAnimation2DAsset)source;
             m_clips = CloneClips(asset.clips);
-            form.changed = Draw();
+            m_changed = Draw();
             if (TryFrames(out SpriteAnimationFrame2D[] frames))
             {
                 m_selectedFrame = Math.Clamp(m_selectedFrame, 0, frames.Length - 1);
-                form.Heading("Frame Sprite");
-                form.Hint("Preview playback does not dispatch gameplay events.");
+                ui.Heading("Frame Sprite");
+                ui.Label("Preview playback does not dispatch gameplay events.");
                 SpriteReference2D sprite = SelectedFrame().sprite;
-                if (form.Sprite("Sprite", ref sprite))
+                if (m_sprites.Edit(ui, "Sprite", ref sprite))
                 {
                     ReplaceFrame(SelectedFrame() with { sprite = sprite });
-                    form.changed = true;
+                    m_changed = true;
                 }
 
                 int active = SpriteAnimationEditing2D.FrameAt(frames, m_playhead);
                 if (m_adjacentFrames && active > 0)
                 {
-                    form.Preview(frames[active - 1].sprite, 72);
+                    SpritePreview2D.Draw(ui, frames[active - 1].sprite, 72);
                 }
-                form.Preview(frames[active].sprite, 150);
+                SpritePreview2D.Draw(ui, frames[active].sprite, 150);
                 if (m_adjacentFrames && active + 1 < frames.Length)
                 {
-                    form.Preview(frames[active + 1].sprite, 72);
+                    SpritePreview2D.Draw(ui, frames[active + 1].sprite, 72);
                 }
-                form.playing = m_playing;
+                m_previewPlaying = m_playing;
             }
 
-            if (form.changed)
+            if (m_changed)
             {
                 asset.clips = m_clips;
             }
@@ -65,18 +65,18 @@ public sealed partial class Rendering2DAssetDocumentProvider
         private bool Draw()
         {
             bool changed = false;
-            form.Heading("Clips");
-            form.Hint("Names are editable. Playback identities stay stable.");
+            ui.Heading("Clips");
+            ui.Label("Names are editable. Playback identities stay stable.");
             string[] titles = m_clips.Select(clip => string.IsNullOrWhiteSpace(clip.name) ? clip.id : clip.name).ToArray();
-            if (form.Index("Clip", ref m_selectedClip, titles))
+            if (ui.Choice("Clip", ref m_selectedClip, titles))
             {
                 m_selectedFrame = 0;
                 m_playhead = 0;
                 m_firstFrame = 0;
             }
 
-            _ = form.Text("New Clip", ref m_newName);
-            if (form.Button("Add Clip"))
+            _ = ui.Text("New Clip", ref m_newName);
+            if (ui.Button("Add Clip"))
             {
                 m_clips =
                 [
@@ -97,23 +97,23 @@ public sealed partial class Rendering2DAssetDocumentProvider
 
             if (m_clips.Length == 0)
             {
-                form.Hint("Add a clip, add frames, choose their sprites, then Save.");
+                ui.Label("Add a clip, add frames, choose their sprites, then Save.");
                 return changed;
             }
 
             m_selectedClip = Math.Clamp(m_selectedClip, 0, m_clips.Length - 1);
             SpriteAnimationClip2D clip = m_clips[m_selectedClip];
-            form.Heading("Selected Clip");
-            form.Hint("Changing the name preserves the clip identity used by Animator components.");
+            ui.Heading("Selected Clip");
+            ui.Label("Changing the name preserves the clip identity used by Animator components.");
             string name = clip.name ?? string.Empty;
             bool loop = clip.loop;
-            changed |= form.Text("Name", ref name);
-            changed |= form.Toggle("Loop", ref loop);
+            changed |= ui.Text("Name", ref name);
+            changed |= ui.Toggle("Loop", ref loop);
 
             clip.name = name;
             clip.loop = loop;
             m_clips[m_selectedClip] = clip;
-            if (form.Button("Delete Clip"))
+            if (ui.Button("Delete Clip"))
             {
                 m_clips = m_clips.Where((
                     _,
@@ -125,33 +125,33 @@ public sealed partial class Rendering2DAssetDocumentProvider
             }
 
             SpriteAnimationFrame2D[] frames = clip.frames ?? [];
-            form.Heading("Timeline");
-            form.Hint("Click to select. Drag a frame horizontally to resize its duration.");
-            if (form.Button(m_playing ? "Pause" : "Play"))
+            ui.Heading("Timeline");
+            ui.Label("Click to select. Drag a frame horizontally to resize its duration.");
+            if (ui.Button(m_playing ? "Pause" : "Play"))
             {
                 m_playing = !m_playing;
             }
-            if (form.Button("Stop"))
+            if (ui.Button("Stop"))
             {
                 m_playing = false;
                 m_playhead = 0;
             }
 
-            if (form.Button("Previous") && frames.Length > 0)
+            if (ui.Button("Previous") && frames.Length > 0)
             {
                 Step(frames, -1);
             }
-            if (form.Button("Next") && frames.Length > 0)
+            if (ui.Button("Next") && frames.Length > 0)
             {
                 Step(frames, 1);
             }
-            _ = form.Float("New Frame FPS", ref m_framesPerSecond, 1f, 240f);
-            _ = form.Float("Zoom", ref m_zoom, 0.5f, 8f);
-            _ = form.Toggle("Adjacent Frames", ref m_adjacentFrames);
+            _ = ui.Float("New Frame FPS", ref m_framesPerSecond, 1f, 240f);
+            _ = ui.Float("Zoom", ref m_zoom, 0.5f, 8f);
+            _ = ui.Toggle("Adjacent Frames", ref m_adjacentFrames);
             float clipDuration = SpriteAnimationEditing2D.Duration(frames);
             if (m_playing && clipDuration > 0f)
             {
-                m_playhead += MathF.Max(0f, form.input.elapsed);
+                m_playhead += MathF.Max(0f, ui.input.elapsed);
                 if (m_playhead >= clipDuration)
                 {
                     m_playhead = clip.loop ? m_playhead % clipDuration : clipDuration;
@@ -161,12 +161,12 @@ public sealed partial class Rendering2DAssetDocumentProvider
 
             if (clipDuration > 0f)
             {
-                _ = form.Float("Playhead", ref m_playhead, 0f, clipDuration, slider: true);
+                _ = ui.Float("Playhead", ref m_playhead, 0f, clipDuration, slider: true);
             }
-            form.Hint($"{m_playhead:0.000} / {clipDuration:0.000} s · {frames.Length} frames");
+            ui.Label($"{m_playhead:0.000} / {clipDuration:0.000} s · {frames.Length} frames");
             changed |= DrawTimeline(frames);
 
-            if (form.Button("Add Frame"))
+            if (ui.Button("Add Frame"))
             {
                 SpriteAnimationFrame2D frame = frames.Length == 0
                                                ? new SpriteAnimationFrame2D()
@@ -181,19 +181,19 @@ public sealed partial class Rendering2DAssetDocumentProvider
 
             if (frames.Length == 0)
             {
-                form.Hint("Add a frame to begin. Assign its sprite before saving.");
+                ui.Label("Add a frame to begin. Assign its sprite before saving.");
                 return changed;
             }
 
             m_selectedFrame = Math.Clamp(m_selectedFrame, 0, frames.Length - 1);
-            if (form.Button("Duplicate"))
+            if (ui.Button("Duplicate"))
             {
                 clip.frames = SpriteAnimationEditing2D.Duplicate(frames, m_selectedFrame);
                 m_selectedFrame++;
                 changed = true;
             }
 
-            if (form.Button("Remove"))
+            if (ui.Button("Remove"))
             {
                 clip.frames = frames.Where((
                     _,
@@ -203,14 +203,14 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 changed = true;
             }
 
-            if (form.Button("Move Left") && m_selectedFrame > 0)
+            if (ui.Button("Move Left") && m_selectedFrame > 0)
             {
                 clip.frames = SpriteAnimationEditing2D.Move(frames, m_selectedFrame, m_selectedFrame - 1);
                 m_selectedFrame--;
                 changed = true;
             }
 
-            if (form.Button("Move Right") && m_selectedFrame + 1 < frames.Length)
+            if (ui.Button("Move Right") && m_selectedFrame + 1 < frames.Length)
             {
                 clip.frames = SpriteAnimationEditing2D.Move(frames, m_selectedFrame, m_selectedFrame + 1);
                 m_selectedFrame++;
@@ -225,8 +225,8 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 float duration = frame.duration;
                 string eventID = frame.eventId ?? string.Empty;
                 bool edited;
-                edited = form.Float("Duration (s)", ref duration, 1f / 240f, 3600f);
-                edited |= form.Text("Event", ref eventID);
+                edited = ui.Float("Duration (s)", ref duration, 1f / 240f, 3600f);
+                edited |= ui.Text("Event", ref eventID);
 
                 if (edited)
                 {
@@ -247,36 +247,36 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 return false;
             }
             m_firstFrame = Math.Clamp(m_firstFrame, 0, frames.Length - 1);
-            form.Integer("First Frame", ref m_firstFrame, 0, frames.Length - 1);
-            float scale = Math.Clamp(form.width / MathF.Max(SpriteAnimationEditing2D.Duration(frames), 0.01f) * m_zoom, 24, 1000);
+            ui.Integer("First Frame", ref m_firstFrame, 0, frames.Length - 1);
+            float scale = Math.Clamp(ui.width / MathF.Max(SpriteAnimationEditing2D.Duration(frames), 0.01f) * m_zoom, 24, 1000);
             float cursor = 0;
             float start = frames.Take(m_firstFrame).Sum(frame => frame.duration);
             bool changed = false;
-            form.Canvas(46);
+            ui.Add(new AssetEditorItem(ui.NextID("canvas"), "canvas", string.Empty, bounds: [ui.width, 46]));
             for (int index = m_firstFrame; index < Math.Min(frames.Length, m_firstFrame + 128); index++)
             {
-                float width = Math.Min(form.width, Math.Max(28, frames[index].duration * scale));
-                if (cursor + width > form.width)
+                float width = Math.Min(ui.width, Math.Max(28, frames[index].duration * scale));
+                if (cursor + width > ui.width)
                 {
                     break;
                 }
 
                 string id = $"timeline/{index}";
                 string title = $"{index + 1}" + (string.IsNullOrEmpty(frames[index].eventId) ? string.Empty : " *");
-                form.items.Add(new AssetEditorItem(id, "button", title, "#EEEEEE", [cursor, 1, width, 42]));
+                ui.Add(new AssetEditorItem(id, "button", title, "#EEEEEE", [cursor, 1, width, 42]));
                 if (m_selectedFrame == index)
                 {
-                    form.items.Add(new AssetEditorItem(string.Empty, "rect", string.Empty, "#FFA447", [cursor, 1, width, 42]));
+                    ui.Add(new AssetEditorItem(string.Empty, "rect", string.Empty, "#FFA447", [cursor, 1, width, 42]));
                 }
                 if (m_playhead >= start && m_playhead < start + frames[index].duration)
                 {
                     float x = cursor + (m_playhead - start) / frames[index].duration * width;
-                    form.items.Add(new AssetEditorItem(string.Empty, "line", string.Empty, "#FFCA68", [x, 1, x, 43]));
+                    ui.Add(new AssetEditorItem(string.Empty, "line", string.Empty, "#FFCA68", [x, 1, x, 43]));
                 }
 
-                if (form.input.control == id)
+                if (ui.input.control == id)
                 {
-                    if (form.input.value == "press")
+                    if (ui.input.value == "press")
                     {
                         m_selectedFrame = index;
                         m_playhead = start;
@@ -286,11 +286,11 @@ public sealed partial class Rendering2DAssetDocumentProvider
                     }
                     else if (m_gesture is not null && m_selectedFrame == index)
                     {
-                        float value = Math.Clamp(m_resizeDuration + form.input.x / m_resizePixelsPerSecond, 1f / 240f, 3600f);
+                        float value = Math.Clamp(m_resizeDuration + ui.input.x / m_resizePixelsPerSecond, 1f / 240f, 3600f);
                         changed = frames[index].duration != value;
                         frames[index].duration = value;
-                        form.gesture = m_gesture;
-                        if (form.input.value == "release")
+                        m_editGesture = m_gesture;
+                        if (ui.input.value == "release")
                         {
                             m_gesture = null;
                         }
@@ -300,7 +300,7 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 start += frames[index].duration;
                 cursor += width + 2;
             }
-            form.EndCanvas();
+            ui.Add(new AssetEditorItem(ui.NextID("end"), "end", string.Empty));
             return changed;
         }
 

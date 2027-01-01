@@ -41,17 +41,17 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 m_layerID = m_asset.layers[0].id;
             }
 
-            form.changed = Draw();
-            TileSet2DAsset? tileSet = m_asset.tileSet;
-            if (form.Asset("Tile Set", ref tileSet))
+            m_changed = Draw();
+            InspectorProperty tiles = ui.Property(nameof(m_asset.tileSet), "Tile Set");
+            TileSet2DAsset? tileSet = tiles.Get<TileSet2DAsset?>();
+            if (ui.Asset(tiles.label, ref tileSet))
             {
-                m_asset.tileSet = tileSet;
-                form.changed = true;
+                tiles.Set(tileSet);
             }
 
             if (tileSet is null || tileSet.isMissing || tileSet.tiles.Length == 0)
             {
-                form.Hint("Assign a Tile Set with at least one tile to begin painting. Missing cells are preserved.");
+                ui.Label("Assign a Tile Set with at least one tile to begin painting. Missing cells are preserved.");
                 return m_asset;
             }
 
@@ -59,12 +59,12 @@ public sealed partial class Rendering2DAssetDocumentProvider
             {
                 m_tileID = tileSet.tiles[0].id;
             }
-            if (form.input.control is SceneTools2D.PAINT or SceneTools2D.ERASE && form.input.path.Length > 0)
+            if (ui.input.control is SceneTools2D.PAINT or SceneTools2D.ERASE && ui.input.path.Length > 0)
             {
-                PaintScene(form.input);
+                PaintScene(ui.input);
             }
             DrawPalette(tileSet);
-            form.Tint("Brush Tint", ref m_tint);
+            ParticleKeys2DDrawer.Tint(ui, "Brush Tint", ref m_tint);
             DrawCanvas(tileSet);
             return m_asset;
         }
@@ -74,34 +74,30 @@ public sealed partial class Rendering2DAssetDocumentProvider
         private bool Draw()
         {
             bool changed = false;
-            form.Heading("Map");
-            form.Hint("Sparse cells retain their identities; only visible cells are drawn by the editor.");
+            ui.Heading("Map");
+            ui.Label("Sparse cells retain their identities; only visible cells are drawn by the editor.");
             float x = m_asset.cellSize.x;
             float y = m_asset.cellSize.y;
-            int chunk = m_asset.chunkSize;
-            int layout = (int)m_asset.layout;
+            ui.Edit(ui.Property(nameof(m_asset.layout), "Grid Layout"));
             float gapX = m_asset.cellGap.x;
             float gapY = m_asset.cellGap.y;
-            bool geometry = form.Index("Grid Layout", ref layout, Enum.GetNames<GridLayout>());
-            geometry |= form.Float("Cell Width", ref x, 0.0001f, 100000f);
-            geometry |= form.Float("Cell Height", ref y, 0.0001f, 100000f);
-            geometry |= form.Float("Horizontal Gap", ref gapX, -x + 0.0001f, 100000f);
-            geometry |= form.Float("Vertical Gap", ref gapY, -y + 0.0001f, 100000f);
-            geometry |= form.Integer("Chunk Size", ref chunk, 1, 256);
+            bool geometry = ui.Float("Cell Width", ref x, 0.0001f, 100000f);
+            geometry |= ui.Float("Cell Height", ref y, 0.0001f, 100000f);
+            geometry |= ui.Float("Horizontal Gap", ref gapX, -x + 0.0001f, 100000f);
+            geometry |= ui.Float("Vertical Gap", ref gapY, -y + 0.0001f, 100000f);
+            ui.Edit(ui.Property(nameof(m_asset.chunkSize), "Chunk Size"), minimum: 1, maximum: 256);
             if (geometry)
             {
-                m_asset.layout = (GridLayout)layout;
                 m_asset.cellGap = new CellSize(MathF.Max(-x + 0.0001f, gapX), MathF.Max(-y + 0.0001f, gapY));
                 m_asset.cellSize = new CellSize(x, y);
-                m_asset.chunkSize = chunk;
                 changed = true;
             }
 
-            form.Heading("Layers");
-            form.Hint("Choose the painting layer. Deleting a layer with cells is disabled to preserve its content.");
+            ui.Heading("Layers");
+            ui.Label("Choose the painting layer. Deleting a layer with cells is disabled to preserve its content.");
             TilemapLayer2D[] layers = m_asset.layers;
             int selected = Array.FindIndex(layers, layer => layer.id == m_layerID);
-            if (form.Index("Layer", ref selected, layers.Select(layer => layer.name).ToArray()))
+            if (ui.Choice("Layer", ref selected, layers.Select(layer => layer.name).ToArray()))
             {
                 m_layerID = layers[selected].id;
             }
@@ -110,9 +106,9 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 string name = layers[selected].name ?? string.Empty;
                 bool visible = layers[selected].visible;
                 int order = layers[selected].order;
-                bool edited = form.Text("Name", ref name);
-                edited |= form.Toggle("Visible", ref visible);
-                edited |= form.Integer("Order", ref order);
+                bool edited = ui.Text("Name", ref name);
+                edited |= ui.Toggle("Visible", ref visible);
+                edited |= ui.Integer("Order", ref order);
                 if (edited)
                 {
                     layers[selected].name = name;
@@ -123,7 +119,7 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 }
 
                 bool occupied = m_asset.chunks.Any(chunk => chunk.layerId == m_layerID && chunk.cells.Length > 0);
-                if (!occupied && form.Button("Delete Empty Layer"))
+                if (!occupied && ui.Button("Delete Empty Layer"))
                 {
                     m_asset.layers = layers.Where(layer => layer.id != m_layerID).ToArray();
                     m_layerID = m_asset.layers.Length == 0 ? 0 : m_asset.layers[0].id;
@@ -131,8 +127,8 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 }
             }
 
-            _ = form.Text("New Layer", ref m_newLayer);
-            if (form.Button("Add Layer"))
+            _ = ui.Text("New Layer", ref m_newLayer);
+            if (ui.Button("Add Layer"))
             {
                 int id = 0;
                 while (layers.Any(layer => layer.id == id))
@@ -159,57 +155,57 @@ public sealed partial class Rendering2DAssetDocumentProvider
 
         private void DrawPalette(TileSet2DAsset tileSet)
         {
-            form.Heading("Tile Palette");
-            form.Text("Search", ref m_tileSearch);
-            int columns = Math.Max(1, (int)(form.width / 66));
+            ui.Heading("Tile Palette");
+            ui.Text("Search", ref m_tileSearch);
+            int columns = Math.Max(1, (int)(ui.width / 66));
             TileDefinition2D[] tiles = tileSet.tiles
                 .Where(tile => TileSetDraft.TileName(tile).Contains(m_tileSearch, StringComparison.OrdinalIgnoreCase))
                 .Take(128)
                 .ToArray();
-            form.Canvas(Math.Max(1, (tiles.Length + columns - 1) / columns) * 86);
+            ui.Add(new AssetEditorItem(ui.NextID("canvas"), "canvas", string.Empty, bounds: [ui.width, Math.Max(1, (tiles.Length + columns - 1) / columns) * 86]));
             for (int i = 0; i < tiles.Length; i++)
             {
                 TileDefinition2D tile = tiles[i];
                 string id = $"palette/{tile.id}";
                 float x = i % columns * 66;
                 float y = i / columns * 86;
-                if (form.input.control == id)
+                if (ui.input.control == id)
                 {
                     m_tileID = tile.id;
                 }
-                form.Preview(tile.sprite, x, y, 62);
-                form.items.Add(new AssetEditorItem(string.Empty, "caption", TileSetDraft.TileName(tile), "#EEEEEE", [x, y + 62, 62, 20]));
-                form.items.Add(new AssetEditorItem(id, "hit", string.Empty, bounds: [x, y, 62, 82]));
+                SpritePreview2D.Draw(ui, tile.sprite, x, y, 62);
+                ui.Add(new AssetEditorItem(string.Empty, "caption", TileSetDraft.TileName(tile), "#EEEEEE", [x, y + 62, 62, 20]));
+                ui.Add(new AssetEditorItem(id, "hit", string.Empty, bounds: [x, y, 62, 82]));
                 if (tile.id == m_tileID)
                 {
-                    form.items.Add(new AssetEditorItem(string.Empty, "rect", string.Empty, "#FFAD37", [x, y, 62, 82]));
+                    ui.Add(new AssetEditorItem(string.Empty, "rect", string.Empty, "#FFAD37", [x, y, 62, 82]));
                 }
             }
-            form.EndCanvas();
+            ui.Add(new AssetEditorItem(ui.NextID("end"), "end", string.Empty));
             if (tileSet.TryGetTile(m_tileID, out TileDefinition2D selected))
             {
-                form.Preview(selected.sprite, 100);
+                SpritePreview2D.Draw(ui, selected.sprite, 100);
             }
         }
 
         private void DrawCanvas(TileSet2DAsset tileSet)
         {
-            form.Heading("Paint");
-            form.Hint("Drag to paint or erase. Box and Select use the start and end cells. Fill stays inside the visible map.");
+            ui.Heading("Paint");
+            ui.Label("Drag to paint or erase. Box and Select use the start and end cells. Fill stays inside the visible map.");
             if (!m_asset.layers.Any(layer => layer.id == m_layerID))
             {
-                form.Hint("Add a layer before painting.");
+                ui.Label("Add a layer before painting.");
                 return;
             }
 
-            _ = form.Choice("Tool", ref m_tool);
-            _ = form.Float("Zoom", ref m_zoom, 0.5f, 3f);
-            _ = form.Integer("Origin X", ref m_originX, -1_000_000, 1_000_000);
-            _ = form.Integer("Origin Y", ref m_originY, -1_000_000, 1_000_000);
-            _ = form.Toggle("Flip X", ref m_flipX);
-            _ = form.Toggle("Flip Y", ref m_flipY);
-            _ = form.Integer("Quarter Turns", ref m_turns, 0, 3);
-            if (form.Button("Copy Selection") && m_selection is TilemapSelection2D selection)
+            _ = ui.Choice("Tool", ref m_tool);
+            _ = ui.Float("Zoom", ref m_zoom, 0.5f, 3f);
+            _ = ui.Integer("Origin X", ref m_originX, -1_000_000, 1_000_000);
+            _ = ui.Integer("Origin Y", ref m_originY, -1_000_000, 1_000_000);
+            _ = ui.Toggle("Flip X", ref m_flipX);
+            _ = ui.Toggle("Flip Y", ref m_flipY);
+            _ = ui.Integer("Quarter Turns", ref m_turns, 0, 3);
+            if (ui.Button("Copy Selection") && m_selection is TilemapSelection2D selection)
             {
                 m_stamp = TilemapEditing2D.Select(m_asset, m_layerID, selection)
                     .Select(cell => new TilemapStampCell2D(cell.x - selection.minimumX, cell.y - selection.minimumY, cell))
@@ -218,7 +214,7 @@ public sealed partial class Rendering2DAssetDocumentProvider
             }
 
             float edge = 28f * m_zoom;
-            int columns = Math.Clamp((int)(form.width / (edge + 2f)), 1, 32);
+            int columns = Math.Clamp((int)(ui.width / (edge + 2f)), 1, 32);
             int rows = Math.Clamp((int)(220f / (edge + 2f)), 3, 24);
             var bounds = new TilemapSelection2D(m_originX, m_originY, m_originX + columns - 1, m_originY + rows - 1);
             float pitch = edge + 2;
@@ -237,11 +233,11 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 _ => (columns + rows) * 0.5f
             };
             bool diamond = layout is GridLayout.Isometric or GridLayout.IsometricZAsY;
-            pitch = Math.Min(pitch, form.width / spanX);
-            float offsetX = (form.width - spanX * pitch) / 2 + (diamond ? (rows - 1) * pitch * 0.5f : 0);
+            pitch = Math.Min(pitch, ui.width / spanX);
+            float offsetX = (ui.width - spanX * pitch) / 2 + (diamond ? (rows - 1) * pitch * 0.5f : 0);
             edge = pitch * (layout == GridLayout.Rectangle ? 0.94f : 0.7f);
             float inset = (pitch - edge) / 2;
-            form.Canvas(spanY * pitch);
+            ui.Add(new AssetEditorItem(ui.NextID("canvas"), "canvas", string.Empty, bounds: [ui.width, spanY * pitch]));
             for (int row = rows - 1; row >= 0; row--)
             {
                 for (int column = 0; column < columns; column++)
@@ -253,41 +249,41 @@ public sealed partial class Rendering2DAssetDocumentProvider
                     float left = offsetX + location.x * pitch + inset;
                     float top = (spanY - 1 - location.y) * pitch + inset;
                     float[] area = [left, top, edge, edge];
-                    if (form.input.control == id)
+                    if (ui.input.control == id)
                     {
                         Stroke(new TilemapPosition2D(x, y), pitch, bounds, grid);
                     }
 
-                    form.items.Add(new AssetEditorItem(string.Empty, "fill", string.Empty, "#393D42", area));
+                    ui.Add(new AssetEditorItem(string.Empty, "fill", string.Empty, "#393D42", area));
                     if (m_asset.TryGetCell(x, y, m_layerID, out TilemapCell2D cell))
                     {
                         if (tileSet.TryGetTile(cell.tileId, out TileDefinition2D tile))
                         {
-                            form.items.Add(new AssetEditorItem(string.Empty, "caption", TileSetDraft.TileName(tile)[..1], "#888888", area));
+                            ui.Add(new AssetEditorItem(string.Empty, "caption", TileSetDraft.TileName(tile)[..1], "#888888", area));
                             SpriteReference2D sprite = TileRuleResolver.Resolve(m_asset, m_layerID, ref cell, tile, 0);
-                            form.Preview(sprite, left + 1, top + 1, edge - 2);
+                            SpritePreview2D.Draw(ui, sprite, left + 1, top + 1, edge - 2);
                         }
                         else
                         {
-                            form.items.Add(new AssetEditorItem(string.Empty, "caption", "?", "#F47575", area));
+                            ui.Add(new AssetEditorItem(string.Empty, "caption", "?", "#F47575", area));
                         }
                     }
 
                     if (m_selection is TilemapSelection2D selected && selected.Contains(x, y))
                     {
-                        form.items.Add(new AssetEditorItem(string.Empty, "rect", string.Empty, "#FFAD37", area));
+                        ui.Add(new AssetEditorItem(string.Empty, "rect", string.Empty, "#FFAD37", area));
                     }
-                    form.items.Add(new AssetEditorItem(id, "hit", string.Empty, bounds: area));
+                    ui.Add(new AssetEditorItem(id, "hit", string.Empty, bounds: area));
                 }
             }
-            form.EndCanvas();
+            ui.Add(new AssetEditorItem(ui.NextID("end"), "end", string.Empty));
 
-            form.Hint(
+            ui.Label(
                 $"Visible: ({bounds.minimumX}, {bounds.minimumY}) – ({bounds.maximumX}, {bounds.maximumY}) · {m_asset.chunks.Length} sparse chunks"
             );
             if (m_tool == PaintTool.Stamp && m_stamp.Length == 0)
             {
-                form.Hint("Select occupied cells and Copy Selection before stamping.");
+                ui.Label("Select occupied cells and Copy Selection before stamping.");
             }
         }
 
@@ -330,7 +326,7 @@ public sealed partial class Rendering2DAssetDocumentProvider
             {
                 _ = TilemapEditing2D.PaintStroke(m_asset, m_layerID, stroke, PaintValue());
             }
-            form.changed = true;
+            m_changed = true;
         }
 
         private void Stroke(
@@ -339,7 +335,7 @@ public sealed partial class Rendering2DAssetDocumentProvider
             TilemapSelection2D bounds,
             Grid2D grid
         ) {
-            if (form.input.value == "press")
+            if (ui.input.value == "press")
             {
                 m_stroke = Guid.NewGuid().ToString("N");
                 m_start = start;
@@ -350,9 +346,9 @@ public sealed partial class Rendering2DAssetDocumentProvider
                 return;
             }
 
-            form.gesture = m_stroke;
+            m_editGesture = m_stroke;
             float offset = grid.layout == GridLayout.Rectangle ? 0.5f : 0;
-            GridCell delta = grid.LocalToCell(new Vector3(form.input.x / pitch + offset, -form.input.y / pitch + offset, 0));
+            GridCell delta = grid.LocalToCell(new Vector3(ui.input.x / pitch + offset, -ui.input.y / pitch + offset, 0));
             m_end = new TilemapPosition2D(
                 Math.Clamp(start.x + delta.x, bounds.minimumX, bounds.maximumX),
                 Math.Clamp(start.y + delta.y, bounds.minimumY, bounds.maximumY)
@@ -361,12 +357,12 @@ public sealed partial class Rendering2DAssetDocumentProvider
             {
                 Paint(m_end);
                 m_lastCell = m_end;
-                form.changed |= m_tool is PaintTool.Brush or PaintTool.Erase;
+                m_changed |= m_tool is PaintTool.Brush or PaintTool.Erase;
             }
-            if (form.input.value == "release")
+            if (ui.input.value == "release")
             {
                 Finish(bounds);
-                form.changed |= m_tool is PaintTool.Box or PaintTool.Fill or PaintTool.Move or PaintTool.Stamp;
+                m_changed |= m_tool is PaintTool.Box or PaintTool.Fill or PaintTool.Move or PaintTool.Stamp;
                 m_stroke = null;
                 m_lastCell = null;
             }

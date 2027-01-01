@@ -37,7 +37,7 @@ public sealed class SpriteAnimator2D : GameBehavior
     /// </summary>
     [SerializableProperty]
     [ShowIf(nameof(animation), InspectorCondition.NotNull)]
-    [InspectorName("Clip ID")]
+    [InspectorName("Clip")]
     public string clipId { get; set; } = string.Empty;
 
     /// <summary>

@@ -4,37 +4,63 @@ using System.Globalization;
 using System.Linq;
 using InnoEditor.Assets;
 using InnoEngine.Mathematics;
+using InnoEditor.Interactions;
 
 namespace Inno.Plugin.Rendering2D;
 
-internal sealed partial class Rendering2DForm
+/// <summary>
+/// Edits ParticleKeys2D fields through the active Inspector sample.
+/// </summary>
+[EditorPropertyDrawer(typeof(ParticleEffect2DAsset), nameof(ParticleEffect2DAsset.sizeOverLifetime))]
+[EditorPropertyDrawer(typeof(ParticleEffect2DAsset), nameof(ParticleEffect2DAsset.colorOverLifetime))]
+public sealed class ParticleKeys2DDrawer : EditorPropertyDrawer
 {
+    private readonly Dictionary<string, string> m_choices = new(StringComparer.Ordinal);
+
+    /// <inheritdoc/>
+    public override void Draw(
+        InspectorContext ui,
+        InspectorProperty property
+    ) {
+        if (property.name == nameof(ParticleEffect2DAsset.sizeOverLifetime))
+        {
+            ParticleCurve2D curve = property.Get<ParticleCurve2D>();
+            if (Curve(ui, property.label, ref curve)) property.Set(curve);
+        }
+        else
+        {
+            ParticleGradient2D gradient = property.Get<ParticleGradient2D>();
+            if (Gradient(ui, property.label, ref gradient)) property.Set(gradient);
+        }
+    }
+
     internal bool Curve(
+        InspectorContext ui,
         string label,
         ref ParticleCurve2D curve
     ) {
         ParticleCurveKey2D[] keys = curve.keys ?? [];
         float maximum = MathF.Max(1, keys.Select(key => float.IsFinite(key.value) ? key.value : 0).DefaultIfEmpty().Max());
-        Canvas(72);
-        items.Add(new AssetEditorItem(string.Empty, "fill", string.Empty, "#FF25282D", [0, 0, width, 72]));
+        ui.Add(new AssetEditorItem(ui.NextID("canvas"), "canvas", string.Empty, bounds: [ui.width, 72]));
+        ui.Add(new AssetEditorItem(string.Empty, "fill", string.Empty, "#FF25282D", [0, 0, ui.width, 72]));
         float y = CurveY(curve.Evaluate(0), maximum);
         for (int i = 1; i <= 32; i++)
         {
             float next = CurveY(curve.Evaluate(i / 32f), maximum);
-            items.Add(
-                new AssetEditorItem(string.Empty, "line", string.Empty, "#FFFFC35B", [(i - 1) * width / 32, y, i * width / 32, next])
+            ui.Add(
+                new AssetEditorItem(string.Empty, "line", string.Empty, "#FFFFC35B", [(i - 1) * ui.width / 32, y, i * ui.width / 32, next])
             );
             y = next;
         }
-        EndCanvas();
-        Hint("Birth → End of lifetime");
+        ui.Add(new AssetEditorItem(ui.NextID("end"), "end", string.Empty));
+        ui.Label("Birth → End of lifetime");
         float[] times = keys.Select(key => key.time).ToArray();
-        int selected = SelectKey(label, times);
+        int selected = SelectKey(ui, label, times);
         if (selected >= 0)
         {
             float time = keys[selected].time;
             float value = keys[selected].value;
-            if (Float(label + " Time", ref time, 0, 1) | Float(label, ref value, 0, 10_000))
+            if (ui.Float(label + " Time", ref time, 0, 1) | ui.Float(label, ref value, 0, 10_000))
             {
                 ValidateKeyTime(times, selected, time);
                 keys[selected] = new ParticleCurveKey2D { time = time, value = value };
@@ -42,13 +68,13 @@ internal sealed partial class Rendering2DForm
                 RememberKey(label, Array.FindIndex(curve.keys, key => key.time == time));
                 return true;
             }
-            if (Button("Remove " + label + " Key"))
+            if (ui.Button("Remove " + label + " Key"))
             {
                 curve.keys = [.. keys.Take(selected), .. keys.Skip(selected + 1)];
                 return true;
             }
         }
-        if (keys.Length < 64 && Button("Add " + label + " Key"))
+        if (keys.Length < 64 && ui.Button("Add " + label + " Key"))
         {
             float time = NextTime(times);
             var key = new ParticleCurveKey2D { time = time, value = curve.Evaluate(time) };
@@ -60,25 +86,26 @@ internal sealed partial class Rendering2DForm
     }
 
     internal bool Gradient(
+        InspectorContext ui,
         string label,
         ref ParticleGradient2D gradient
     ) {
         ParticleGradientKey2D[] keys = gradient.keys ?? [];
-        Canvas(24);
+        ui.Add(new AssetEditorItem(ui.NextID("canvas"), "canvas", string.Empty, bounds: [ui.width, 24]));
         for (int i = 0; i < 32; i++)
         {
             Color color = gradient.Evaluate(i / 31f);
             string hex = $"#{Channel(color.a):X2}{Display(color.r):X2}{Display(color.g):X2}{Display(color.b):X2}";
-            items.Add(new AssetEditorItem(string.Empty, "fill", string.Empty, hex, [i * width / 32, 0, width / 32, 24]));
+            ui.Add(new AssetEditorItem(string.Empty, "fill", string.Empty, hex, [i * ui.width / 32, 0, ui.width / 32, 24]));
         }
-        EndCanvas();
+        ui.Add(new AssetEditorItem(ui.NextID("end"), "end", string.Empty));
         float[] times = keys.Select(key => key.time).ToArray();
-        int selected = SelectKey(label, times);
+        int selected = SelectKey(ui, label, times);
         if (selected >= 0)
         {
             float time = keys[selected].time;
             Color color = keys[selected].color;
-            if (Float(label + " Time", ref time, 0, 1) | Tint(label, ref color))
+            if (ui.Float(label + " Time", ref time, 0, 1) | Tint(ui, label, ref color))
             {
                 ValidateKeyTime(times, selected, time);
                 keys[selected] = new ParticleGradientKey2D { time = time, color = color };
@@ -86,13 +113,13 @@ internal sealed partial class Rendering2DForm
                 RememberKey(label, Array.FindIndex(gradient.keys, key => key.time == time));
                 return true;
             }
-            if (Button("Remove " + label + " Key"))
+            if (ui.Button("Remove " + label + " Key"))
             {
                 gradient.keys = [.. keys.Take(selected), .. keys.Skip(selected + 1)];
                 return true;
             }
         }
-        if (keys.Length < 64 && Button("Add " + label + " Key"))
+        if (keys.Length < 64 && ui.Button("Add " + label + " Key"))
         {
             float time = NextTime(times);
             var key = new ParticleGradientKey2D { time = time, color = gradient.Evaluate(time) };
@@ -104,21 +131,22 @@ internal sealed partial class Rendering2DForm
     }
 
     private int SelectKey(
+        InspectorContext ui,
         string label,
         float[] times
     ) {
         if (times.Length == 0)
         {
-            Hint("No keys · constant default");
+            ui.Label("No keys · constant default");
             return -1;
         }
-        int.TryParse(choices.GetValueOrDefault(label + "/key"), CultureInfo.InvariantCulture, out int current);
+        int.TryParse(m_choices.GetValueOrDefault(label + "/key"), CultureInfo.InvariantCulture, out int current);
         int selected = Math.Clamp(current, 0, times.Length - 1);
         string[] labels = times.Select((
             time,
             index
         ) => $"Key {index + 1} · {time:0.###}").ToArray();
-        if (Index(label + " Key", ref selected, labels))
+        if (ui.Choice(label + " Key", ref selected, labels))
         {
             RememberKey(label, selected);
         }
@@ -128,7 +156,7 @@ internal sealed partial class Rendering2DForm
     private void RememberKey(
         string label,
         int selected
-    ) => choices[label + "/key"] = selected.ToString(CultureInfo.InvariantCulture);
+    ) => m_choices[label + "/key"] = selected.ToString(CultureInfo.InvariantCulture);
 
     private static void ValidateKeyTime(
         float[] times,
@@ -178,5 +206,16 @@ internal sealed partial class Rendering2DForm
             }
         }
         return result;
+    }
+    internal static bool Tint(
+        InspectorContext ui,
+        string label,
+        ref Color value
+    ) {
+        bool edited = ui.Float(label + " R", ref value.r);
+        edited |= ui.Float(label + " G", ref value.g);
+        edited |= ui.Float(label + " B", ref value.b);
+        edited |= ui.Float(label + " A", ref value.a, 0, 1);
+        return edited;
     }
 }

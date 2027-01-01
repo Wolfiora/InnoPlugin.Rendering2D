@@ -7,9 +7,10 @@ using InnoEngine.Rendering;
 
 namespace Inno.Plugin.Rendering2D;
 
-internal sealed partial class Rendering2DForm
+internal static class SpritePreview2D
 {
-    internal void Preview(
+    internal static void Draw(
+        InspectorContext ui,
         SpriteReference2D sprite,
         float size
     ) {
@@ -17,13 +18,14 @@ internal sealed partial class Rendering2DForm
         {
             return;
         }
-        size = Math.Min(width, size);
-        Canvas(size);
-        Preview(sprite, (width - size) / 2, 0, size);
-        EndCanvas();
+        size = Math.Min(ui.width, size);
+        ui.Add(new AssetEditorItem(ui.NextID("canvas"), "canvas", string.Empty, bounds: [ui.width, size]));
+        Draw(ui, sprite, (ui.width - size) / 2, 0, size);
+        ui.Add(new AssetEditorItem(ui.NextID("end"), "end", string.Empty));
     }
 
-    internal void Preview(
+    internal static void Draw(
+        InspectorContext ui,
         SpriteReference2D sprite,
         float x,
         float y,
@@ -53,6 +55,6 @@ internal sealed partial class Rendering2DForm
         float[] bounds = crop.width > 0 && crop.height > 0
                          ? [left, top, w * scale, h * scale, crop.x, crop.y, crop.width, crop.height]
                          : [left, top, w * scale, h * scale];
-        items.Add(new AssetEditorItem(Identify("preview"), "image", string.Empty, bounds: bounds, assetID: source.identity.persistentID));
+        ui.Add(new AssetEditorItem(ui.NextID("preview"), "image", string.Empty, bounds: bounds, assetID: source.identity.persistentID));
     }
 }

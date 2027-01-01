@@ -1,6 +1,8 @@
 using System;
 using InnoEditor.Assets;
 using InnoEngine.Assets;
+using InnoEngine.Mathematics;
+using InnoEngine.Rendering;
 
 namespace Inno.Plugin.Rendering2D;
 
@@ -8,42 +10,56 @@ public sealed partial class Rendering2DAssetDocumentProvider
 {
     private sealed class ParticleDraft : Draft
     {
+        private readonly Flipbook2DDrawer m_flipbook = new();
+        private readonly ParticleKeys2DDrawer m_keys = new();
+
+        private void EditVector(InspectorProperty property)
+        {
+            Vector2 vector = property.Get<Vector2>();
+            if (ui.Float(property.label + " X", ref vector.x) | ui.Float(property.label + " Y", ref vector.y))
+            {
+                property.Set(vector);
+            }
+        }
+
         protected override AssetObject Build(AssetObject source)
         {
             ParticleEffect2DAsset asset = (ParticleEffect2DAsset)source;
-            form.Heading("Rendering");
-            form.Hint("Sprite, flipbook, Material, blending, and sampling define particle appearance.");
-            form.Property("Sprite", asset.sprite, value => asset.sprite = value);
-            form.Property("Flipbook Frames", asset.flipbookFrames, value => asset.flipbookFrames = value ?? []);
-            form.Property("Flipbook FPS", asset.flipbookFramesPerSecond, value => asset.flipbookFramesPerSecond = value, minimum: 0);
-            form.Property("Material", asset.material, value => asset.material = value);
-            form.Property("Blend Mode", asset.blendMode, value => asset.blendMode = value);
-            form.Property("Sampling", asset.sampling, value => asset.sampling = value);
+            ui.Heading("Rendering");
+            ui.Label("Sprite, flipbook, Material, blending, and sampling define particle appearance.");
+            m_sprites.Draw(ui, ui.Property(nameof(asset.sprite), "Sprite"));
+            m_flipbook.Draw(ui, ui.Property(nameof(asset.flipbookFrames), "Flipbook Frames"));
+            ui.Edit(ui.Property(nameof(asset.flipbookFramesPerSecond), "Flipbook FPS"), minimum: 0);
+            InspectorProperty material = ui.Property(nameof(asset.material), "Material");
+            MaterialAsset? selected = material.Get<MaterialAsset?>();
+            if (ui.Asset(material.label, ref selected)) material.Set(selected);
+            ui.Edit(ui.Property(nameof(asset.blendMode), "Blend Mode"));
+            ui.Edit(ui.Property(nameof(asset.sampling), "Sampling"));
 
-            form.Heading("Emitter");
-            form.Hint("Emitter shape, capacity, rate, and simulation space define where particles begin.");
-            form.Property("Shape", asset.shape, value => asset.shape = value);
-            form.Property("Simulation Space", asset.simulationSpace, value => asset.simulationSpace = value);
-            form.Property("Maximum Particles", asset.maximumParticles, value => asset.maximumParticles = value, minimum: 1);
-            form.Property("Emission Rate", asset.emissionRate, value => asset.emissionRate = value, minimum: 0);
-            form.Property("Shape Size", asset.shapeSize, value => asset.shapeSize = value);
-            form.Property("Cone Angle", asset.coneAngle, value => asset.coneAngle = value, minimum: 0, maximum: 360);
+            ui.Heading("Emitter");
+            ui.Label("Emitter shape, capacity, rate, and simulation space define where particles begin.");
+            ui.Edit(ui.Property(nameof(asset.shape), "Shape"));
+            ui.Edit(ui.Property(nameof(asset.simulationSpace), "Simulation Space"));
+            ui.Edit(ui.Property(nameof(asset.maximumParticles), "Maximum Particles"), minimum: 1);
+            ui.Edit(ui.Property(nameof(asset.emissionRate), "Emission Rate"), minimum: 0);
+            EditVector(ui.Property(nameof(asset.shapeSize), "Shape Size"));
+            ui.Edit(ui.Property(nameof(asset.coneAngle), "Cone Angle"), minimum: 0, maximum: 360);
 
-            form.Heading("Lifetime and Motion");
-            form.Hint("Lifetime, speed, gravity, and noise define deterministic particle movement.");
-            form.Property("Minimum Lifetime", asset.minimumLifetime, value => asset.minimumLifetime = value, minimum: 0.0001);
-            form.Property("Maximum Lifetime", asset.maximumLifetime, value => asset.maximumLifetime = value, minimum: 0.0001);
-            form.Property("Minimum Speed", asset.minimumSpeed, value => asset.minimumSpeed = value);
-            form.Property("Maximum Speed", asset.maximumSpeed, value => asset.maximumSpeed = value);
-            form.Property("Gravity", asset.gravity, value => asset.gravity = value);
-            form.Property("Noise Strength", asset.noiseStrength, value => asset.noiseStrength = value);
+            ui.Heading("Lifetime and Motion");
+            ui.Label("Lifetime, speed, gravity, and noise define deterministic particle movement.");
+            ui.Edit(ui.Property(nameof(asset.minimumLifetime), "Minimum Lifetime"), minimum: 0.0001);
+            ui.Edit(ui.Property(nameof(asset.maximumLifetime), "Maximum Lifetime"), minimum: 0.0001);
+            ui.Edit(ui.Property(nameof(asset.minimumSpeed), "Minimum Speed"));
+            ui.Edit(ui.Property(nameof(asset.maximumSpeed), "Maximum Speed"));
+            EditVector(ui.Property(nameof(asset.gravity), "Gravity"));
+            ui.Edit(ui.Property(nameof(asset.noiseStrength), "Noise Strength"));
 
-            form.Heading("Over Lifetime");
-            form.Hint("Curves and gradients evolve particle size and color over normalized lifetime.");
-            form.Property("Size", asset.sizeOverLifetime, value => asset.sizeOverLifetime = value);
-            form.Property("Color", asset.colorOverLifetime, value => asset.colorOverLifetime = value);
+            ui.Heading("Over Lifetime");
+            ui.Label("Curves and gradients evolve particle size and color over normalized lifetime.");
+            m_keys.Draw(ui, ui.Property(nameof(asset.sizeOverLifetime), "Size"));
+            m_keys.Draw(ui, ui.Property(nameof(asset.colorOverLifetime), "Color"));
 
-            if (form.changed)
+            if (ui.changed)
             {
                 asset.maximumLifetime = MathF.Max(asset.minimumLifetime, asset.maximumLifetime);
                 asset.maximumSpeed = MathF.Max(asset.minimumSpeed, asset.maximumSpeed);
